@@ -209,7 +209,6 @@ async function sendRows(d: SenderDeps, chunk: Chunk, counters: Counters): Promis
     const backoff = d.settings().sendRetries.backoffMs;
     for (let i = 0; ; i++) {
       const o = await attempt(row);
-      d.latency?.record(ctx.channel, o.latencyMs);
       if (o.class === 'ACCEPTED') return { n: row.n, status: MessageStatus.SUBMITTED, submitId: o.submitId };
       if (o.class === 'UNKNOWN') {
         d.log.warn({ chunk: chunk.id, n: row.n, code: o.code }, 'send outcome unknown; not resending');
@@ -244,6 +243,7 @@ async function sendRows(d: SenderDeps, chunk: Chunk, counters: Counters): Promis
       return { sent, outcome: state === 'PAUSED' ? 'PAUSED' : state === 'REJECTED' ? 'REJECTED' : 'STOPPED' };
     }
     await bucket.take(acct.id, batch.length, tps, d.signal);
+    const cycleStart = performance.now();
     const moved = await d.db.query(
       'UPDATE chunks SET cursor = $2, lease_until = $3 WHERE id = $1 AND status = $4 RETURNING id',
       [chunk.id, batch[batch.length - 1]!.n, lease(), ChunkStatus.SENDING],
@@ -252,6 +252,7 @@ async function sendRows(d: SenderDeps, chunk: Chunk, counters: Counters): Promis
 
     const results = await Promise.all(batch.map(sendOne));
     await saveResults(d, chunk, ctx.channel, results, catalog, counters);
+    d.latency?.record(ctx.channel, performance.now() - cycleStart);
     sent += results.filter((r) => r.status !== 'ACCOUNT').length;
 
     const accountErrors = results.filter((r) => r.status === 'ACCOUNT');

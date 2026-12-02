@@ -33,8 +33,10 @@ export interface PacerDeps {
   metrics?: Metrics;
 }
 
-/** Kaleyra p50 latency in seconds per channel, written by Senders; 0.2 s until known. */
-const DEFAULT_LATENCY_S = 0.2;
+/** Seconds per batch of 10 calls per channel (lat:p50:<channel>, from Senders); 0.3 s until known. */
+const DEFAULT_LATENCY_S = 0.3;
+/** Headroom over the computed chunks in flight: the token bucket caps the rate anyway. */
+const BUDGET_HEADROOM = 1.25;
 /** Calls in flight per chunk in a Sender. */
 const CALLS_PER_CHUNK = 10;
 /** An ENQUEUED chunk that no Sender claims in this time goes back to PENDING. */
@@ -135,7 +137,7 @@ export class Pacer {
       const acct = await this.d.accounts.get(a.account_id);
       const channel = acct.channel === 'WhatsApp' ? 2 : 1;
       const latency = Number((await this.d.redis.get(`lat:p50:${channel}`)) ?? DEFAULT_LATENCY_S);
-      const budget = Math.ceil((accountTps(acct) * latency) / CALLS_PER_CHUNK) + 1;
+      const budget = Math.ceil((accountTps(acct) * latency * BUDGET_HEADROOM) / CALLS_PER_CHUNK) + 1;
       const free = budget - a.in_flight;
       if (free <= 0) continue;
 

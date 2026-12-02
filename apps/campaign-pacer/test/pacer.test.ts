@@ -18,7 +18,8 @@ const redis = new RedisMock() as unknown as Redis;
 let keyring: Keyring;
 let queue: MemoryQueue;
 
-const sms = testAccount('acct-sms', 'sms', { tps: 100 }); // 100 TPS × 0.2 s ÷ 10 + 1 = 3 chunks in flight
+// 100 TPS × 0.3 s per batch × 1.25 ÷ 10 calls → 4, + 1 = 5 chunks in flight
+const sms = testAccount('acct-sms', 'sms', { tps: 100 });
 const failing = testAccount('acct-fail', 'sms', { window_close_action: 'FAIL' });
 
 function pacer(...accts: AccountConfig[]) {
@@ -79,17 +80,21 @@ afterEach(() => setNow(undefined));
 
 describe('dispatch', () => {
   it("queues up to the account's chunk budget, round-robin across its campaigns", async () => {
-    const a = await seed('acct-sms', 9, 3);
-    const b = await seed('acct-sms', 9, 3);
-    expect(await pacer().dispatch()).toBe(3);
+    const a = await seed('acct-sms', 15, 3);
+    const b = await seed('acct-sms', 15, 3);
+    expect(await pacer().dispatch()).toBe(5);
     expect(queue.take<{ chunk_id: number }>('send-sms').map((m) => m.chunk_id)).toEqual([
       a.chunkIds[0],
       b.chunkIds[0],
       a.chunkIds[1],
+      b.chunkIds[1],
+      a.chunkIds[2],
     ]);
     expect(await chunks(a.campaignId)).toEqual([
       ChunkStatus.ENQUEUED,
       ChunkStatus.ENQUEUED,
+      ChunkStatus.ENQUEUED,
+      ChunkStatus.PENDING,
       ChunkStatus.PENDING,
     ]);
     expect(await pacer().dispatch()).toBe(0); // budget in use
@@ -100,8 +105,8 @@ describe('dispatch', () => {
 
   it('sizes the budget from the latency Senders report', async () => {
     await seed('acct-sms', 30, 3);
-    await redis.set('lat:p50:1', '0.5'); // 100 × 0.5 ÷ 10 + 1 = 6
-    expect(await pacer().dispatch()).toBe(6);
+    await redis.set('lat:p50:1', '0.5'); // 100 × 0.5 × 1.25 ÷ 10 → 7, + 1 = 8
+    expect(await pacer().dispatch()).toBe(8);
   });
 
   it('skips paused accounts and stopped campaigns', async () => {

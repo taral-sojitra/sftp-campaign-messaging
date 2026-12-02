@@ -1,8 +1,11 @@
 import type { Redis } from '@scm/runtime';
 
 /**
- * Kaleyra latency per channel. Every 10 s each Sender writes its median of the last
- * window to lat:p50:<channel> (seconds), which the Pacer uses to size chunks in flight.
+ * How long one batch of 10 calls takes per channel, from claiming the rows to saving the
+ * results (Kaleyra's latency for the slowest of the 10, plus the database and Redis round
+ * trips), without time spent waiting for the token bucket. Every 10 s each Sender writes the
+ * median to lat:p50:<channel> (seconds), which the Pacer uses to size chunks in flight. The
+ * per-call latency alone undercounts: the 2026-12 load test reached 80% of the TPS with it.
  */
 export class LatencyTracker {
   private samples = new Map<number, number[]>();

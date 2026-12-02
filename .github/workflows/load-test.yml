@@ -22,6 +22,9 @@ on:
       latency_ms:
         description: Kaleyra mock latency per call (ms)
         default: '150'
+      sender_chunks:
+        description: Chunks one Sender process sends at once (SENDER_CHUNKS, 10 calls each)
+        default: '5'
 
 jobs:
   load:
@@ -51,6 +54,8 @@ jobs:
           echo "LOG_LEVEL=info" >> .env.local
       - run: pnpm local:bootstrap
       - name: Start the services
+        env:
+          SENDER_CHUNKS: ${{ inputs.sender_chunks }}
         run: |
           for s in poller processor pacer sender receiver dlr callbacks reports; do
             pnpm dev:$s > $s.log 2>&1 &
@@ -59,6 +64,7 @@ jobs:
         run: |
           pnpm load:test --channel ${{ inputs.channel }} --rows ${{ inputs.rows }} --accounts ${{ inputs.accounts }} \
             --tps ${{ inputs.tps }} --latency-ms ${{ inputs.latency_ms }} --timeout 6000
+          echo "Sender processes: 1, SENDER_CHUNKS=${{ inputs.sender_chunks }}" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: cat load-test-results/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
       - if: failure()
