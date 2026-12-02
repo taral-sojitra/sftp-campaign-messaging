@@ -165,6 +165,10 @@ jobs:
           head -1 "$sms" | grep -q '^"sender_id","submit_ids","message","channel","createdAt"'
           test "$(grep -c '"DELIVERED"' "$sms")" -eq 3 && test "$(grep -c '"DELIVERED"' "$wa")" -eq 2
           test -z "$(find "$dir" -name '*.part')"
+      - name: Load smoke test (3,000 SMS rows at 100 TPS through the mocks)
+        run: pnpm load:test --rows 3000 --tps 100 --latency-ms 150 --timeout 900
+      - if: always()
+        run: cat load-test-results/*.md 2>/dev/null || true
       - if: always()
         run: |
           echo '--- poller'; tail -n 100 poller.log || true

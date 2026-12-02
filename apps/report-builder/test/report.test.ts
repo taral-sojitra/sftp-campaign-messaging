@@ -18,7 +18,7 @@ import {
   migrate,
 } from '@scm/db';
 import { pgliteDatabase, seedCampaign } from '@scm/db/testing';
-import { createLogger } from '@scm/observability';
+import { Metrics, createLogger } from '@scm/observability';
 import type { Redis } from '@scm/runtime';
 import { MemoryMailer, MemoryObjectStore, MemoryQueue, testAccount } from '@scm/runtime/testing';
 import { connectSftp } from '@scm/sftp';
@@ -382,5 +382,20 @@ describe('report sweep', () => {
     await db.query('UPDATE chunks SET status = 3');
     expect(await markCampaignsDone(db, campaignId)).toEqual([campaignId]); // finished after the report: dirty
     expect(await sweepReports(deps())).toEqual([campaignId]);
+  });
+
+  it('reports how many reports are still unwritten 15 minutes after they were due', async () => {
+    await seedSms();
+    await db.query(`UPDATE campaigns SET report_due_at = '2026-12-02T18:00:00Z'`); // 23:30 IST
+    const lines: string[] = [];
+    const metrics = new Metrics('SftpCampaign', { service: 'report-builder' }, (l) => lines.push(l));
+    const overdue = async (at: string) => {
+      setNow(`${DAY}T${at}+05:30`);
+      await sweepReports({ ...deps(), metrics });
+      metrics.flush();
+      return (JSON.parse(lines.pop()!) as { ReportsOverdue: number[] }).ReportsOverdue[0];
+    };
+    expect(await overdue('23:44:00')).toBe(0);
+    expect(await overdue('23:46:00')).toBe(1);
   });
 });

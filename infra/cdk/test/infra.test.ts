@@ -238,6 +238,11 @@ describe('production', () => {
       AlarmName: 'sftp-campaign-prod Kaleyra failing over 5% of sends',
       Threshold: 5,
     });
+    t.services.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      AlarmName: 'sftp-campaign-prod Reports overdue',
+      MetricName: 'ReportsOverdue',
+      TreatMissingData: 'breaching',
+    });
   });
 
   it('lets only this repo’s prod environment deploy, through the CDK roles', () => {

@@ -112,6 +112,17 @@ export class Monitoring extends Construct {
       evaluationPeriods: 1,
     });
 
+    // A report still unwritten 15 minutes after it was due (23:45 IST for most). Missing
+    // data means the Report Builder isn't running, which is itself the problem.
+    alarm('ReportsOverdue', 'Reports overdue', {
+      // The sweep runs every 5 minutes, so a 15-minute period always holds a value.
+      metric: app('ReportsOverdue', 'report-builder', 'Maximum', Duration.minutes(15)),
+      threshold: 0,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    });
+
     // Load balancer: errors from the DLR Receiver or the API, and targets down.
     for (const [name, tg] of Object.entries(props.targetGroups)) {
       alarm(`${name}5xx`, `${name} 5xx over 1%`, {

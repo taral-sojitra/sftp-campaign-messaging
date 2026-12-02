@@ -17,3 +17,4 @@ infra/cdk/env/*.json
 !infra/cdk/env/example.json
 !infra/cdk/env/floci.json
 infra/cdk/outputs.json
+load-test-results/

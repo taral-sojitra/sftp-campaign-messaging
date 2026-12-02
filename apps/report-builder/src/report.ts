@@ -120,8 +120,19 @@ export async function sweepReports(d: ReportDeps): Promise<number[]> {
     queued.push(id);
   }
   if (queued.length) d.log.info({ campaigns: queued }, 'reports queued');
+
+  // Reports still unwritten 15 minutes after they were due (LLD: "not written by 23:45").
+  const { rows: overdue } = await d.db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM campaigns
+     WHERE mmsg_sha256 IS NOT NULL AND report_written_at IS NULL AND report_due_at <= $1`,
+    [new Date(now().getTime() - OVERDUE_MS)],
+  );
+  d.metrics?.gauge('ReportsOverdue', overdue[0]?.n ?? 0);
+  if (overdue[0]?.n) d.log.warn({ overdue: overdue[0].n }, 'reports overdue');
   return queued;
 }
+
+const OVERDUE_MS = 15 * 60_000;
 
 /**
  * One campaign's report, in today's format: recount exact totals into final_counts, write

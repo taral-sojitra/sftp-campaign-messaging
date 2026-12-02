@@ -19,6 +19,7 @@
     "local:bootstrap": "tsx --env-file=.env.local scripts/local-bootstrap.ts",
     "local:drop": "tsx --env-file=.env.local scripts/local-drop.ts",
     "local:check": "tsx --env-file=.env.local scripts/local-check.ts",
+    "load:test": "tsx --env-file=.env.local scripts/load-test.ts",
     "local:run": "concurrently --prefix-colors auto --names poller,processor,pacer,sender,receiver,dlr,callbacks,reports,api \"pnpm:dev:poller\" \"pnpm:dev:processor\" \"pnpm:dev:pacer\" \"pnpm:dev:sender\" \"pnpm:dev:receiver\" \"pnpm:dev:dlr\" \"pnpm:dev:callbacks\" \"pnpm:dev:reports\" \"pnpm:dev:api\"",
     "dev:poller": "pnpm --filter @scm/sftp-poller start",
     "dev:processor": "pnpm --filter @scm/file-processor start",

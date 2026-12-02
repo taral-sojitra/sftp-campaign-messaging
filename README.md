@@ -101,6 +101,24 @@ Use the AWS CLI against Floci to look around, e.g.
 `aws --endpoint-url http://localhost:4566 sqs list-queues`. To start clean: `pnpm local:down`,
 then `local:up` and `local:bootstrap` again.
 
+### Load test
+
+With the stack running, `pnpm load:test` makes a load-test account (`load-sms-1`), drops one
+campaign of 20,000 generated rows, slows the Kaleyra mock to 150 ms per call, and follows the
+campaign to its report. It prints how long each phase took after the drop, the send rate
+reached against the account's TPS (average, steady and peak per second), DLR and callback
+throughput, and whether anything failed or reached a DLQ, and saves it to `load-test-results/`.
+
+```bash
+pnpm load:test                                   # 20,000 SMS rows at 100 TPS
+pnpm load:test --accounts 5 --rows 50000         # 5 accounts at once: fairness and total rate
+pnpm load:test --channel whatsapp --tps 80 --latency-ms 300
+```
+
+It only runs against the local Kaleyra mock (it refuses any other `KALEYRA_BASE_URL`), and
+only inside the send window (set `CLOCK_NOW` otherwise). On a laptop it measures the code
+path, not AWS capacity; CI runs a 3,000-row version on every push.
+
 ### If something doesn't start
 
 Run `pnpm local:doctor` first. It checks the software the stack needs (Node.js 22+, pnpm 10,
