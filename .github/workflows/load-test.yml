@@ -49,7 +49,7 @@ jobs:
           done
       - name: Configure (clock pinned to 10:00 IST today, inside the send window)
         run: |
-          cp .env.local.example .env.local
+          pnpm local:env
           echo "CLOCK_NOW=$(TZ=Asia/Kolkata date +%Y-%m-%d)T10:00:00+05:30" >> .env.local
           echo "LOG_LEVEL=info" >> .env.local
       - run: pnpm local:bootstrap

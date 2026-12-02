@@ -1,0 +1,5 @@
+# LF everywhere, also on Windows: sample files, golden test files and the CSVs the services
+# write are compared byte for byte.
+* text=auto eol=lf
+*.png binary
+*.woff2 binary

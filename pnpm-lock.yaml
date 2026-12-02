@@ -638,10 +638,16 @@ importers:
       pg:
         specifier: ^8.13.0
         version: 8.23.1
+      ssh2:
+        specifier: ^1.16.0
+        version: 1.17.0
     devDependencies:
       '@types/pg':
         specifier: ^8.11.0
         version: 8.23.1
+      '@types/ssh2':
+        specifier: ^1.15.0
+        version: 1.15.6
 
 packages:
 

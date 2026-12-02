@@ -115,12 +115,6 @@ if (dockerV) ok(`Docker Engine ${dockerV} (running)`);
 else bad('Docker is not running or not installed', 'install Docker Desktop and start it');
 const composeV = run('docker compose version --short');
 composeV ? ok(`Docker Compose ${composeV}`) : bad('Docker Compose v2 not found', 'update Docker Desktop');
-if (win) {
-  const bash = run('where bash');
-  bash
-    ? ok('bash (for pnpm local:keys)')
-    : bad('bash not found', 'install Git for Windows; it brings Git Bash');
-}
 
 console.log('\nThis copy of the repo');
 run('git fetch -q origin');
@@ -152,7 +146,7 @@ if (win) {
 console.log('\n.env.local');
 const envPath = join(root, '.env.local');
 if (!existsSync(envPath)) {
-  bad('.env.local is missing', 'copy .env.local.example to .env.local');
+  bad('.env.local is missing', 'run: pnpm local:env');
 } else {
   const env = readEnvFile(envPath);
   const example = readEnvFile(join(root, '.env.local.example'));
@@ -169,7 +163,7 @@ if (!existsSync(envPath)) {
   if (pgAt && pgPublished && pgAt.port !== pgPublished) {
     bad(
       `PG_URL uses port ${pgAt.port}, but the container is on ${pgPublished}`,
-      'copy .env.local.example to .env.local again (after git pull)',
+      'run: pnpm local:env --force  (after git pull)',
     );
   } else if (pgAt) ok(`PG_URL points at ${pgAt.host}:${pgAt.port}`);
 
@@ -235,7 +229,7 @@ if (!existsSync(envPath)) {
     bad(
       `PostgreSQL: ${e.message}`,
       e.code === '28P01'
-        ? 'another PostgreSQL answered (see "listening" above), or .env.local is stale: git pull, copy .env.local.example, pnpm local:down, pnpm local:up'
+        ? 'another PostgreSQL answered (see "listening" above), or .env.local is stale: git pull, pnpm local:env --force, pnpm local:down, pnpm local:up'
         : 'run: pnpm local:up',
     );
   } finally {
