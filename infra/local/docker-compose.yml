@@ -47,9 +47,11 @@ services:
       - ./sftp/data:/home/client/sftpprod.campaigns
 
   kaleyra-mock:
-    # Kaleyra SMS v1 and WhatsApp v2 send APIs. `pnpm local:dlr` posts DLRs back.
+    # Kaleyra SMS v1 and WhatsApp v2 send APIs. Each accepted message gets a DELIVERED DLR
+    # a second later, posted to the DLR Receiver on the host (pnpm dev:receiver, port 8090).
     image: wiremock/wiremock:3.9.1
     ports: ["8081:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./mocks/kaleyra:/home/wiremock
 

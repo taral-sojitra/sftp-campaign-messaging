@@ -33,6 +33,9 @@ const EnvSchema = z
     OPS_ALERT_EMAILS: z.string().default(''),
     /** Messages a consumer works on at once. */
     CONSUMER_CONCURRENCY: z.coerce.number().int().positive().default(4),
+    /** DLR Receiver: port, and the secret holding the X-Callback-Key set in Kaleyra's callback profiles. */
+    DLR_PORT: z.coerce.number().int().positive().default(8080),
+    DLR_CALLBACK_KEY_SECRET_ARN: z.string().default('scm/local/dlr-callback-key'),
     /** Chunks a Sender task sends at once, per channel queue (10 calls in flight each). */
     SENDER_CHUNKS: z.coerce.number().int().positive().default(5),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),

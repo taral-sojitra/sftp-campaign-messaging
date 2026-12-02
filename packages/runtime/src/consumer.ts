@@ -1,5 +1,6 @@
 import {
   ChangeMessageVisibilityCommand,
+  DeleteMessageBatchCommand,
   DeleteMessageCommand,
   type Message,
   ReceiveMessageCommand,
@@ -20,6 +21,11 @@ export interface ConsumerOptions<T> {
   log: Logger;
   metrics?: Metrics;
   signal: AbortSignal;
+  /**
+   * How many more messages may be taken right now (e.g. 0 while a circuit breaker is
+   * open). Unset means no limit beyond concurrency.
+   */
+  gate?: () => Promise<number>;
 }
 
 /** Seconds before a failed message is tried again, by attempt. */
@@ -83,12 +89,17 @@ export async function runConsumer<T>(opts: ConsumerOptions<T>): Promise<void> {
       await Promise.race(inFlight);
       continue;
     }
+    const allowed = opts.gate ? await opts.gate().catch(() => 0) : 10;
+    if (allowed <= 0) {
+      await new Promise((r) => setTimeout(r, 1000));
+      continue;
+    }
     let messages: Message[] = [];
     try {
       const res = await sqs.send(
         new ReceiveMessageCommand({
           QueueUrl: queueUrl,
-          MaxNumberOfMessages: Math.min(10, opts.concurrency - inFlight.size),
+          MaxNumberOfMessages: Math.min(10, allowed, opts.concurrency - inFlight.size),
           WaitTimeSeconds: 20,
           MessageSystemAttributeNames: ['ApproximateReceiveCount'],
         }),
@@ -104,6 +115,66 @@ export async function runConsumer<T>(opts: ConsumerOptions<T>): Promise<void> {
     for (const msg of messages) {
       const p = work(msg).finally(() => inFlight.delete(p));
       inFlight.add(p);
+    }
+  }
+  await Promise.allSettled(inFlight);
+}
+
+export interface BatchConsumerOptions<T> extends Omit<ConsumerOptions<T>, 'handler' | 'gate'> {
+  /** Gets up to 10 bodies at once; all are deleted if it succeeds, all retried if it throws. */
+  handler: (bodies: { body: T; receiveCount: number }[]) => Promise<void>;
+}
+
+/**
+ * Like runConsumer, but hands the handler each receive of up to 10 messages together, so
+ * it can write them in one statement (the DLR Processor does).
+ */
+export async function runBatchConsumer<T>(opts: BatchConsumerOptions<T>): Promise<void> {
+  const { sqs, queueUrl, log, signal } = opts;
+  const inFlight = new Set<Promise<void>>();
+  const work = async (messages: Message[]) => {
+    try {
+      await opts.handler(
+        messages.map((m) => ({
+          body: JSON.parse(m.Body ?? 'null') as T,
+          receiveCount: Number(m.Attributes?.ApproximateReceiveCount ?? '1'),
+        })),
+      );
+      await sqs.send(
+        new DeleteMessageBatchCommand({
+          QueueUrl: queueUrl,
+          Entries: messages.map((m, i) => ({ Id: String(i), ReceiptHandle: m.ReceiptHandle })),
+        }),
+      );
+      opts.metrics?.count('MessagesHandled', messages.length, { queue: opts.name });
+    } catch (err) {
+      opts.metrics?.count('MessagesFailed', messages.length, { queue: opts.name });
+      log.error({ err, queue: opts.name, messages: messages.length }, 'batch failed');
+    }
+  };
+  while (!signal.aborted) {
+    if (inFlight.size >= opts.concurrency) {
+      await Promise.race(inFlight);
+      continue;
+    }
+    try {
+      const res = await sqs.send(
+        new ReceiveMessageCommand({
+          QueueUrl: queueUrl,
+          MaxNumberOfMessages: 10,
+          WaitTimeSeconds: 20,
+          MessageSystemAttributeNames: ['ApproximateReceiveCount'],
+        }),
+        { abortSignal: signal },
+      );
+      if (res.Messages?.length) {
+        const p = work(res.Messages).finally(() => inFlight.delete(p));
+        inFlight.add(p);
+      }
+    } catch (err) {
+      if (signal.aborted) break;
+      log.error({ err, queue: opts.name }, 'receive failed');
+      await new Promise((r) => setTimeout(r, 2000));
     }
   }
   await Promise.allSettled(inFlight);

@@ -1,5 +1,5 @@
 {
-  "name": "Kaleyra SMS v1 send (accepted)",
+  "name": "Kaleyra SMS v1 send (accepted), then a DELIVERED DLR to the local DLR Receiver",
   "request": {
     "method": "POST",
     "urlPathPattern": "/v1/[^/]+/messages"
@@ -16,5 +16,17 @@
       "error": {}
     },
     "transformers": ["response-template"]
-  }
+  },
+  "serveEventListeners": [
+    {
+      "name": "webhook",
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8090/dlr/kaleyra/sms",
+        "headers": { "Content-Type": "application/json", "X-Callback-Key": "local-dlr-key" },
+        "delay": { "type": "fixed", "milliseconds": 1000 },
+        "body": "{{formData originalRequest.body 'form' urlDecode=true}}{\"message_id\":\"{{randomValue type='UUID'}}:1\",\"status\":\"Delivered\",\"status_trace\":\"DELIVRD\",\"description\":\"Message successfully delivered to the user.\",\"delivered\":\"{{now timezone='Asia/Kolkata' format='yyyy-MM-dd HH:mm:ss'}}\",\"recipient\":\"{{form.to}}\",\"ref\":\"{{form.ref}}\"}"
+      }
+    }
+  ]
 }

@@ -1,5 +1,5 @@
 {
-  "name": "Kaleyra WhatsApp v2 template send (accepted)",
+  "name": "Kaleyra WhatsApp v2 template send (accepted), then a delivered status webhook",
   "request": {
     "method": "POST",
     "urlPathPattern": "/v2/[^/]+/whatsapp/[^/]+/messages"
@@ -14,5 +14,17 @@
       "error": {}
     },
     "transformers": ["response-template"]
-  }
+  },
+  "serveEventListeners": [
+    {
+      "name": "webhook",
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8090/dlr/kaleyra/whatsapp",
+        "headers": { "Content-Type": "application/json", "X-Callback-Key": "local-dlr-key" },
+        "delay": { "type": "fixed", "milliseconds": 1000 },
+        "body": "{\"meta_object\":{\"value\":{\"messaging_product\":\"whatsapp\",\"statuses\":[{\"id\":\"wamid.local\",\"status\":\"delivered\",\"timestamp\":\"{{now format='epoch'}}\",\"recipient_id\":\"{{jsonPath originalRequest.body '$.messaging_object.to'}}\"}]},\"field\":\"messages\"},\"extra_info\":{\"ref\":\"{{jsonPath originalRequest.body '$.extra_info.ref'}}\"}}"
+      }
+    }
+  ]
 }

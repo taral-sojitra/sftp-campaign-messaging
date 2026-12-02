@@ -8,7 +8,6 @@ import { CreateBucketCommand } from '@aws-sdk/client-s3';
 import { CreateAliasCommand, CreateKeyCommand, ListAliasesCommand } from '@aws-sdk/client-kms';
 import { CreateSecretCommand, PutSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 import { CreateEmailIdentityCommand } from '@aws-sdk/client-sesv2';
-import { CreateQueueCommand, GetQueueAttributesCommand } from '@aws-sdk/client-sqs';
 import { PutParameterCommand } from '@aws-sdk/client-ssm';
 import { MongoClient } from 'mongodb';
 import {
@@ -24,6 +23,7 @@ import {
 } from '@scm/config';
 import { istDay } from '@scm/core';
 import { createPool, ensurePartitions, fromPg, migrate } from '@scm/db';
+import { ensureQueue } from '@scm/runtime';
 import { LOCAL_ACCOUNTS } from './local-accounts';
 
 const env = loadEnv();
@@ -44,31 +44,7 @@ async function ignoreExists<T>(p: Promise<T>): Promise<T | undefined> {
 }
 
 async function queueWithDlq(name: string, visibilitySeconds: number, maxReceives: number) {
-  const sqs = aws.sqs();
-  const full = `${env.QUEUE_PREFIX}${name}`;
-  const dlq = await sqs.send(
-    new CreateQueueCommand({
-      QueueName: `${full}-dlq`,
-      Attributes: { MessageRetentionPeriod: String(14 * 86400) },
-    }),
-  );
-  const { Attributes } = await sqs.send(
-    new GetQueueAttributesCommand({ QueueUrl: dlq.QueueUrl, AttributeNames: ['QueueArn'] }),
-  );
-  await sqs.send(
-    new CreateQueueCommand({
-      QueueName: full,
-      Attributes: {
-        VisibilityTimeout: String(visibilitySeconds),
-        ReceiveMessageWaitTimeSeconds: '20',
-        MessageRetentionPeriod: String(4 * 86400),
-        RedrivePolicy: JSON.stringify({
-          deadLetterTargetArn: Attributes?.QueueArn,
-          maxReceiveCount: maxReceives,
-        }),
-      },
-    }),
-  );
+  await ensureQueue(aws.sqs(), `${env.QUEUE_PREFIX}${name}`, visibilitySeconds, maxReceives);
 }
 
 async function secret(name: string, value: string) {

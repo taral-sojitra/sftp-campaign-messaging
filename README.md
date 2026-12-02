@@ -20,11 +20,14 @@ promoted to real AWS with no code changes: only environment settings differ.
 | `packages/observability` | JSON logger with masking, CloudWatch EMF metrics |
 | `packages/sftp` | SFTP client (key auth, pinned host key) and an in-process SFTP server for tests |
 | `packages/runtime` | Service start-up (one context from the environment), SQS consumer, Redis locks and token bucket, campaign state, counters, S3, alert emails |
-| `packages/kaleyra` | Kaleyra SMS (v1) and WhatsApp (v2) clients, and what each result means (accepted, retry, unknown, account, message) |
+| `packages/kaleyra` | Kaleyra SMS (v1) and WhatsApp (v2) clients, what each result means (accepted, retry, unknown, account, message), and DLR normalising |
 | `apps/sftp-poller` | Poll schedule, stability check, claim to S3 + `files`, rename to `.end`, F007 for late files |
 | `apps/file-processor` | Validates and pairs MMSG/MDN, splits languages into encrypted messages and chunks, 8:30 PM cut-off |
 | `apps/campaign-pacer` | Queues chunks within each account's budget, stuck-chunk sweep, campaign DONE, 9 PM window close (STOP or FAIL) |
 | `apps/sender` | Sends chunks to Kaleyra in batches of 10 under the account's TPS; never resends when the outcome is unknown |
+| `apps/dlr-receiver` | HTTP endpoints for Kaleyra's SMS and WhatsApp callbacks: checks X-Callback-Key, queues them in batches of 10 |
+| `apps/dlr-processor` | Applies DLRs by the transition table, 10 per statement, and queues each status once for the client |
+| `apps/callback-sender` | One queue per account to the client's `dlr_url`, with today's payload, retries and a circuit breaker |
 | `scripts/` | Local bootstrap, sample drops, `db-migrate`, the esbuild bundler |
 | `infra/local` | Docker Compose stack: Floci, PostgreSQL, MongoDB, Valkey, SFTP, Kaleyra and webhook mocks |
 | `samples/` | Anonymized SMS and WhatsApp files used by tests and local runs |
@@ -43,12 +46,17 @@ pnpm dev:poller            # one terminal each
 pnpm dev:processor
 pnpm dev:pacer
 pnpm dev:sender
+pnpm dev:receiver          # DLRs from the Kaleyra mock arrive here (port 8090)
+pnpm dev:dlr
+pnpm dev:callbacks
 pnpm local:drop --channel sms        # puts a sample MMSG + MDN pair in today's SFTP folder
 pnpm local:check           # today's files, campaigns, languages and message statuses
 ```
 
-Sending goes to the Kaleyra mock (WireMock on :8081), which accepts every message; its
-request log is at http://localhost:8081/__admin/requests. Sending only happens between
+Sending goes to the Kaleyra mock (WireMock on :8081), which accepts every message and a
+second later posts a DELIVERED DLR back to the DLR Receiver. Callbacks then go to the
+client mock (:8082). Request logs: http://localhost:8081/__admin/requests and
+http://localhost:8082/__admin/requests. Sending only happens between
 9:00 AM and 8:59:30 PM IST, so outside those hours set `CLOCK_NOW` (below).
 
 With the local accounts' 1-minute schedule a dropped pair is picked up after about two
@@ -62,6 +70,9 @@ Rejected files get `<file>_ERROR.csv` in the client's reports folder, and an ale
 
 When Kaleyra refuses an account (low balance, bad key or sender), its campaigns pause and
 unsent messages stay queued. Once fixed: `pnpm ops:resume-account <account>`.
+
+When a client's `dlr_url` was down long enough for callbacks to give up (flag 16), replay
+them once it's back: `pnpm ops:replay-callbacks <account> <from-day> [to-day]`.
 
 Use the AWS CLI against Floci to look around, e.g.
 `aws --endpoint-url http://localhost:4566 sqs list-queues`. To start clean: `pnpm local:down`,
@@ -99,7 +110,8 @@ Unit and golden-file tests run anywhere. The database tests run the real migrati
 on PostgreSQL in-process (PGlite), and the SFTP tests run against an in-process SFTP server,
 so no Docker is needed for them. CI also builds every image and runs the whole flow on the
 Floci stack: bootstrap, drop both sample campaigns, run every service, and wait until both
-campaigns are DONE with 3 SMS and 2 WhatsApp requests at the Kaleyra mock.
+campaigns are DONE, all 5 messages are DELIVERED by the mock's DLRs, and the client mock
+got 5 callbacks with its X-API-KEY.
 
 ## Build an image
 
@@ -114,7 +126,7 @@ docker build --build-arg APP=<service-or-tool> -t scm-<name> .
 1. Foundations: shared packages, schema, local stack ✓
 2. Pickup: SFTP Poller, File Processor ✓
 3. Sending: Campaign Pacer, Sender, Kaleyra clients ✓
-4. DLRs: Receiver, Processor, Callback sender
+4. DLRs: Receiver, Processor, Callback sender ✓
 5. Reports: Report Builder, summary emails
 6. Campaign control: API and UI
 7. AWS infrastructure (CDK)

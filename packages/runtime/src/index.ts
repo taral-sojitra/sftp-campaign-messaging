@@ -9,3 +9,5 @@ export * from './tokenBucket';
 export * from './campaignState';
 export * from './counters';
 export * from './callbacks';
+export * from './queues';
+export * from './breaker';

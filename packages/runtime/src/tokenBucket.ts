@@ -4,7 +4,7 @@ import type { Redis } from './redis';
 /**
  * One token bucket per account in Redis (tb:send:<account>), shared by every Sender task,
  * so the account's TPS holds however many tasks send for it. A 429 from Kaleyra sets
- * tb:slow:<account> for 60 s, which halves the rate.
+ * tb:send-slow:<account> for 60 s, which halves the rate.
  *
  * KEYS: bucket, slow flag. ARGV: rate per second, capacity, now (ms), tokens wanted.
  * Returns 0 when granted, else the milliseconds to wait before asking again.
@@ -28,9 +28,11 @@ return wait
 `;
 
 export class TokenBucket {
+  /** kind: 'send' for Kaleyra (tb:send:<account>), 'cb' for client callbacks (tb:cb:<account>). */
   constructor(
     private readonly redis: Redis,
     private readonly clock: () => number = Date.now,
+    private readonly kind: 'send' | 'cb' = 'send',
   ) {}
 
   /** A burst of at most a quarter second of traffic (at least one batch of 10). */
@@ -43,8 +45,8 @@ export class TokenBucket {
     const wait = await this.redis.eval(
       TAKE,
       2,
-      `tb:send:${accountId}`,
-      `tb:slow:${accountId}`,
+      `tb:${this.kind}:${accountId}`,
+      `tb:${this.kind}-slow:${accountId}`,
       String(tps),
       String(TokenBucket.capacity(tps)),
       String(this.clock()),
@@ -64,6 +66,6 @@ export class TokenBucket {
 
   /** After a 429: half rate for 60 s. */
   async slowDown(accountId: string): Promise<void> {
-    await this.redis.set(`tb:slow:${accountId}`, '1', 'PX', 60_000);
+    await this.redis.set(`tb:${this.kind}-slow:${accountId}`, '1', 'PX', 60_000);
   }
 }

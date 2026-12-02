@@ -22,8 +22,12 @@
     "dev:processor": "pnpm --filter @scm/file-processor start",
     "dev:pacer": "pnpm --filter @scm/campaign-pacer start",
     "dev:sender": "pnpm --filter @scm/sender start",
+    "dev:receiver": "pnpm --filter @scm/dlr-receiver start",
+    "dev:dlr": "pnpm --filter @scm/dlr-processor start",
+    "dev:callbacks": "pnpm --filter @scm/callback-sender start",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db-migrate.ts",
-    "ops:resume-account": "tsx --env-file-if-exists=.env.local scripts/resume-account.ts"
+    "ops:resume-account": "tsx --env-file-if-exists=.env.local scripts/resume-account.ts",
+    "ops:replay-callbacks": "tsx --env-file-if-exists=.env.local scripts/replay-callbacks.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",

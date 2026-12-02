@@ -1,0 +1,27 @@
+{
+  "name": "@scm/dlr-receiver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "start": "tsx --env-file-if-exists=../../.env.local src/main.ts"
+  },
+  "dependencies": {
+    "@scm/config": "workspace:*",
+    "@scm/core": "workspace:*",
+    "@scm/crypto": "workspace:*",
+    "@scm/csv": "workspace:*",
+    "@scm/db": "workspace:*",
+    "@scm/observability": "workspace:*",
+    "@scm/runtime": "workspace:*",
+    "@scm/sftp": "workspace:*",
+    "@scm/kaleyra": "workspace:*",
+    "fastify": "^5.2.0"
+  },
+  "devDependencies": {
+    "ioredis-mock": "^8.9.0",
+    "@types/ioredis-mock": "^8.2.0",
+    "@electric-sql/pglite": "^0.3.0"
+  }
+}

@@ -20,7 +20,7 @@ jobs:
       # Unit and golden-file tests; SQL runs on real PostgreSQL in-process (PGlite).
       - run: pnpm test
       - name: Bundle every service and tool
-        run: for app in db-migrate sftp-poller file-processor campaign-pacer sender; do node scripts/build-app.mjs $app; done
+        run: for app in db-migrate sftp-poller file-processor campaign-pacer sender dlr-receiver dlr-processor callback-sender; do node scripts/build-app.mjs $app; done
 
   docker:
     # The images ECS will run: one Dockerfile, one APP per image.
@@ -28,14 +28,15 @@ jobs:
     needs: test
     strategy:
       matrix:
-        app: [db-migrate, sftp-poller, file-processor, campaign-pacer, sender]
+        app: [db-migrate, sftp-poller, file-processor, campaign-pacer, sender, dlr-receiver, dlr-processor, callback-sender]
     steps:
       - uses: actions/checkout@v4
       - run: docker build --build-arg APP=${{ matrix.app }} -t scm-${{ matrix.app }} .
 
   local-stack:
     # End to end on the Floci stack: bootstrap, drop the sample campaigns on SFTP, run every
-    # service, and wait until both campaigns are sent (DONE) through the Kaleyra mock. A
+    # service, and wait until both campaigns are sent (DONE) through the Kaleyra mock, its
+    # DLRs mark every message DELIVERED, and the client's dlr_url got one callback each. A
     # broken compose file, migration, bootstrap or service fails here, before AWS.
     runs-on: ubuntu-latest
     needs: test
@@ -68,9 +69,12 @@ jobs:
           pnpm dev:processor > processor.log 2>&1 &
           pnpm dev:pacer > pacer.log 2>&1 &
           pnpm dev:sender > sender.log 2>&1 &
+          pnpm dev:receiver > receiver.log 2>&1 &
+          pnpm dev:dlr > dlr.log 2>&1 &
+          pnpm dev:callbacks > callbacks.log 2>&1 &
       - run: pnpm local:drop --channel sms && pnpm local:drop --channel whatsapp
-      - name: Wait for both campaigns to be sent (DONE)
-        run: pnpm local:check --expect 2 --status DONE --wait 420
+      - name: Wait for both campaigns to be sent (DONE) and all 5 messages DELIVERED
+        run: pnpm local:check --expect 2 --status DONE --delivered 5 --wait 480
       - name: Files were renamed to .end on the SFTP server
         run: test "$(find infra/local/sftp/data -name '*.csv.end' | wc -l)" -eq 4
       - name: Kaleyra mock got 3 SMS and 2 WhatsApp requests
@@ -78,10 +82,21 @@ jobs:
           count() { curl -s -X POST localhost:8081/__admin/requests/count -d "{\"method\":\"POST\",\"urlPathPattern\":\"$1\"}" | jq .count; }
           test "$(count '/v1/[^/]+/messages')" -eq 3
           test "$(count '/v2/[^/]+/whatsapp/[^/]+/messages')" -eq 2
+      - name: The client's dlr_url got 5 DELIVERED callbacks with its X-API-KEY
+        run: |
+          for i in $(seq 1 30); do
+            n=$(curl -s -X POST localhost:8082/__admin/requests/count \
+              -d '{"method":"POST","headers":{"X-API-KEY":{"equalTo":"local-callback-token"}},"bodyPatterns":[{"matchesJsonPath":{"expression":"$.status","matches":"(?i)delivered"}}]}' | jq .count)
+            [ "$n" -ge 5 ] && break
+            sleep 2
+          done
+          curl -s localhost:8082/__admin/requests | jq '.requests[0].request.body' || true
+          test "$n" -eq 5
       - if: always()
         run: |
           echo '--- poller'; tail -n 100 poller.log || true
           echo '--- processor'; tail -n 100 processor.log || true
           echo '--- pacer'; tail -n 100 pacer.log || true
           echo '--- sender'; tail -n 100 sender.log || true
+          for f in receiver dlr callbacks; do echo "--- $f"; tail -n 60 $f.log || true; done
           docker compose -f infra/local/docker-compose.yml logs --tail=50
