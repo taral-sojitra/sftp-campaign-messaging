@@ -8,3 +8,7 @@ infra/local/sftp
 .env
 .env.local
 **/ui-dist
+**/cdk.out
+infra/cdk/env/*.json
+infra/cdk/*
+!infra/cdk/package.json

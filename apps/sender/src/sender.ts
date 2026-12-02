@@ -275,6 +275,7 @@ async function sendRows(d: SenderDeps, chunk: Chunk, counters: Counters): Promis
     await writeCampaignStates(d.redis, [{ id: chunk.campaign_id, status: CampaignStatus.DONE }]);
   d.log.info({ chunk: chunk.id, account: acct.id, sent }, 'chunk sent');
   d.metrics?.count('MessagesSent', sent, { account: acct.id });
+  d.metrics?.count('MessagesSent', sent); // all accounts: the Kaleyra failure-rate alarm divides by this
   return { sent, outcome: 'DONE' };
 }
 
@@ -332,12 +333,17 @@ async function saveResults(
       attempt: 0,
     }));
   await queueCallbacks(d.sender, chunk.account_id, events);
+  const failedCount = saved.filter((r) => r.status === MessageStatus.FAILED).length;
   await counters.add(chunk.campaign_id, chunk.campaign_lang_id, {
     queued: -saved.length,
     submitted: saved.filter((r) => r.status === MessageStatus.SUBMITTED).length,
     unknown: saved.filter((r) => r.status === MessageStatus.SUBMIT_UNKNOWN).length,
-    failed: saved.filter((r) => r.status === MessageStatus.FAILED).length,
+    failed: failedCount,
   });
+  if (failedCount) {
+    d.metrics?.count('SendFailures', failedCount, { account: chunk.account_id });
+    d.metrics?.count('SendFailures', failedCount);
+  }
 }
 
 async function release(d: SenderDeps, chunkId: number, status: number, cursor?: number) {

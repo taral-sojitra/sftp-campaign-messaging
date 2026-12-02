@@ -111,7 +111,7 @@ export class SecretReader {
 }
 
 /**
- * PostgreSQL URL: PG_URL locally; in AWS, built from the RDS-managed secret
+ * PostgreSQL URL: PG_URL locally; in AWS, built from the secret attached to the RDS instance
  * ({ username, password, host, port, dbname }).
  */
 export async function postgresUrl(env: Env, secrets: SecretReader): Promise<string> {

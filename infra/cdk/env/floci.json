@@ -1,0 +1,9 @@
+{
+  "account": "000000000000",
+  "configDb": {
+    "secretArn": "arn:aws:secretsmanager:ap-south-1:000000000000:secret:local-docdb",
+    "name": "portal"
+  },
+  "opsEmails": [],
+  "alertFromEmail": "alerts@local.test"
+}

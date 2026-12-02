@@ -10,29 +10,30 @@ promoted to real AWS with no code changes: only environment settings differ.
 
 ## Layout
 
-| Folder | Contents |
-| --- | --- |
-| `packages/core` | IST clock and send window, message keys (`ref`), status codes and transitions |
-| `packages/config` | Environment settings, AWS client factory (Floci or AWS), queue names, SSM settings, account config from DocumentDB |
-| `packages/csv` | MMSG and MDN parsers, row validation, SMS filling, report and summary writers |
-| `packages/crypto` | Envelope encryption: KMS data key per org per day, AES-256-GCM |
-| `packages/db` | PostgreSQL migrations, daily partitions, retention, DLR update SQL |
-| `packages/observability` | JSON logger with masking, CloudWatch EMF metrics |
-| `packages/sftp` | SFTP client (key auth, pinned host key) and an in-process SFTP server for tests |
-| `packages/runtime` | Service start-up (one context from the environment), SQS consumer, Redis locks and token bucket, campaign state, counters, S3, alert emails |
-| `packages/kaleyra` | Kaleyra SMS (v1) and WhatsApp (v2) clients, what each result means (accepted, retry, unknown, account, message), and DLR normalising |
-| `apps/sftp-poller` | Poll schedule, stability check, claim to S3 + `files`, rename to `.end`, F007 for late files |
-| `apps/file-processor` | Validates and pairs MMSG/MDN, splits languages into encrypted messages and chunks, 8:30 PM cut-off |
-| `apps/campaign-pacer` | Queues chunks within each account's budget, stuck-chunk sweep, campaign DONE, 9 PM window close (STOP or FAIL) |
-| `apps/sender` | Sends chunks to Kaleyra in batches of 10 under the account's TPS; never resends when the outcome is unknown |
-| `apps/dlr-receiver` | HTTP endpoints for Kaleyra's SMS and WhatsApp callbacks: checks X-Callback-Key, queues them in batches of 10 |
-| `apps/dlr-processor` | Applies DLRs by the transition table, 10 per statement, and queues each status once for the client |
-| `apps/callback-sender` | One queue per account to the client's `dlr_url`, with today's payload, retries and a circuit breaker |
-| `apps/report-builder` | Campaign report in today's format to the client's reports folder (and S3), summary email with CSV |
-| `apps/campaign-api` | Sign-in with the portal email and password, campaigns by day with live counts, Stop, Resume and Reject, and the browser UI (`ui/`, React) it serves |
-| `scripts/` | Local bootstrap, sample drops, `db-migrate`, the esbuild bundler |
-| `infra/local` | Docker Compose stack: Floci, PostgreSQL, MongoDB, Valkey, SFTP, Kaleyra and webhook mocks |
-| `samples/` | Anonymized SMS and WhatsApp files used by tests and local runs |
+| Folder                   | Contents                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`          | IST clock and send window, message keys (`ref`), status codes and transitions                                                                                             |
+| `packages/config`        | Environment settings, AWS client factory (Floci or AWS), queue names, SSM settings, account config from DocumentDB                                                        |
+| `packages/csv`           | MMSG and MDN parsers, row validation, SMS filling, report and summary writers                                                                                             |
+| `packages/crypto`        | Envelope encryption: KMS data key per org per day, AES-256-GCM                                                                                                            |
+| `packages/db`            | PostgreSQL migrations, daily partitions, retention, DLR update SQL                                                                                                        |
+| `packages/observability` | JSON logger with masking, CloudWatch EMF metrics                                                                                                                          |
+| `packages/sftp`          | SFTP client (key auth, pinned host key) and an in-process SFTP server for tests                                                                                           |
+| `packages/runtime`       | Service start-up (one context from the environment), SQS consumer, Redis locks and token bucket, campaign state, counters, S3, alert emails                               |
+| `packages/kaleyra`       | Kaleyra SMS (v1) and WhatsApp (v2) clients, what each result means (accepted, retry, unknown, account, message), and DLR normalising                                      |
+| `apps/sftp-poller`       | Poll schedule, stability check, claim to S3 + `files`, rename to `.end`, F007 for late files                                                                              |
+| `apps/file-processor`    | Validates and pairs MMSG/MDN, splits languages into encrypted messages and chunks, 8:30 PM cut-off                                                                        |
+| `apps/campaign-pacer`    | Queues chunks within each account's budget, stuck-chunk sweep, campaign DONE, 9 PM window close (STOP or FAIL)                                                            |
+| `apps/sender`            | Sends chunks to Kaleyra in batches of 10 under the account's TPS; never resends when the outcome is unknown                                                               |
+| `apps/dlr-receiver`      | HTTP endpoints for Kaleyra's SMS and WhatsApp callbacks: checks X-Callback-Key, queues them in batches of 10                                                              |
+| `apps/dlr-processor`     | Applies DLRs by the transition table, 10 per statement, and queues each status once for the client                                                                        |
+| `apps/callback-sender`   | One queue per account to the client's `dlr_url`, with today's payload, retries and a circuit breaker                                                                      |
+| `apps/report-builder`    | Campaign report in today's format to the client's reports folder (and S3), summary email with CSV                                                                         |
+| `apps/campaign-api`      | Sign-in with the portal email and password, campaigns by day with live counts, Stop, Resume and Reject, and the browser UI (`ui/`, React) it serves                       |
+| `scripts/`               | Local bootstrap, sample drops, `db-migrate`, ops tools, the esbuild bundler                                                                                               |
+| `infra/local`            | Docker Compose stack: Floci, PostgreSQL, MongoDB, Valkey, SFTP, Kaleyra and webhook mocks                                                                                 |
+| `infra/cdk`              | AWS CDK app: foundation (keys, bucket, queues, settings, secrets), network, data (RDS, Valkey), services (ECS, ALB, WAF, scaling, migrations, alarms), GitHub deploy role |
+| `samples/`               | Anonymized SMS and WhatsApp files used by tests and local runs                                                                                                            |
 
 ## Run it locally (Floci)
 
@@ -122,22 +123,66 @@ Every ✗ line says what to do.
 
 The same image runs in both places. Only these settings change:
 
-| Setting | Local (Floci) | AWS |
-| --- | --- | --- |
-| `AWS_ENDPOINT_URL` | `http://localhost:4566` | unset: the SDK talks to AWS |
-| Credentials | `AWS_ACCESS_KEY_ID=test` | ECS task role |
-| PostgreSQL | `PG_URL=postgres://…@127.0.0.1:55432/…` | `PG_SECRET_ARN` (RDS-managed secret), TLS verified with the RDS CA bundle baked into the image |
-| Account config | `CONFIG_DB_URI=mongodb://localhost…` | `CONFIG_DB_SECRET_ARN` (existing DocumentDB, read-only) |
-| Redis | `redis://127.0.0.1:56379` | ElastiCache (Valkey) endpoint |
-| Kaleyra | `KALEYRA_BASE_URL=http://localhost:8081` (mock) | default `https://api.in.kaleyra.io` |
-| `QUEUE_PREFIX` | `local-` | `<env>-` (e.g. `staging-`, `prod-`) |
+| Setting            | Local (Floci)                                   | AWS                                                                                                                                      |
+| ------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `AWS_ENDPOINT_URL` | `http://localhost:4566`                         | unset: the SDK talks to AWS                                                                                                              |
+| Credentials        | `AWS_ACCESS_KEY_ID=test`                        | ECS task role                                                                                                                            |
+| PostgreSQL         | `PG_URL=postgres://…@127.0.0.1:55432/…`         | `PG_SECRET_ARN` (`sftp-campaign/<env>/postgres`, attached to the RDS instance), TLS verified with the RDS CA bundle baked into the image |
+| Account config     | `CONFIG_DB_URI=mongodb://localhost…`            | `CONFIG_DB_SECRET_ARN` (existing DocumentDB, read-only)                                                                                  |
+| Redis              | `redis://127.0.0.1:56379`                       | ElastiCache (Valkey) endpoint, `rediss://` (TLS)                                                                                         |
+| Kaleyra            | `KALEYRA_BASE_URL=http://localhost:8081` (mock) | default `https://api.in.kaleyra.io`                                                                                                      |
+| `QUEUE_PREFIX`     | `local-`                                        | `<env>-` (e.g. `staging-`, `prod-`)                                                                                                      |
 
 Promotion path: local (Floci) → staging (AWS, Kaleyra test account) → production, account by
-account using each account's `custom_fields.v2.pickup_owner` switch. The AWS infrastructure
-(CDK) comes in step 7; until then every resource name above is a setting.
+account using each account's `custom_fields.v2.pickup_owner` switch.
 
-Schema changes ship with the code: run the `db-migrate` image as a one-off ECS task before
-deploying services (`docker build --build-arg APP=db-migrate .`).
+## Deploy to AWS
+
+`infra/cdk` defines each environment as five stacks, `Scm-<env>-Foundation`, `-Network`,
+`-Data`, `-Services` and `-GithubDeploy`, in `ap-south-1`:
+
+- **Foundation**: two KMS keys (message data keys, files), the `sftp-campaign-<env>-<account>`
+  bucket (SSE-KMS, versioned, Glacier after 90 days), every queue with its DLQ, the settings
+  parameter `/sftp-campaign/<env>/settings`, the DLR callback key and UI session key secrets,
+  and the ops alarm topic.
+- **Network**: a new VPC (2 AZs, NAT, S3 gateway endpoint, and in production SQS, KMS and
+  Secrets Manager endpoints), or the existing VPC that DocumentDB lives in; security groups.
+- **Data**: RDS PostgreSQL 16 (Multi-AZ in production, TLS only) and ElastiCache Valkey 8
+  (TLS, `noeviction`, failover in production).
+- **Services**: one ECS Fargate service per app on Graviton, all from one image; the load
+  balancer (`/dlr/*` to the DLR Receiver, everything else to the Campaign API and UI) with WAF
+  in production; day and night task counts and queue-age scaling from the LLD; `db-migrate` run
+  before every rollout; alarms and a dashboard.
+
+Sizes per environment are in `infra/cdk/src/config.ts`; account details come from
+`infra/cdk/env/<env>.json` (copy `env/example.json`). Every synth runs the AWS Solutions
+checks (cdk-nag): a finding without a written reason fails it.
+
+**First time, per AWS account** (with admin credentials):
+
+1. `cd infra/cdk && npx cdk bootstrap aws://<account>/ap-south-1`
+2. Verify the alert sender address in SES, and request an ACM certificate for the domain.
+3. Fill in `env/staging.json` and run `npx cdk deploy --all -c env=staging` once. Note the
+   `GithubDeploy` stack's `RoleArn` output and the `Services` stack's `Url`.
+4. Create each account's secrets as `sftp-campaign/<env>/<account>/sftp-key`,
+   `kaleyra-api-key` and `callback-token`, and put their ARNs in the account's
+   `custom_fields.v2`. Point Kaleyra's callback profiles at `<Url>/dlr/kaleyra/sms` and
+   `/dlr/kaleyra/whatsapp`, with the `X-Callback-Key` from `sftp-campaign/<env>/dlr-callback-key`.
+5. In GitHub, create the environments `staging` and `prod` (add required reviewers to `prod`),
+   set in each the variables `DEPLOY_ROLE_ARN` and `SCM_INFRA_CONFIG` (the JSON of
+   `env/<env>.json`), and set the repository variable `DEPLOY_ENABLED` to `true`.
+
+After that, every green CI run on `main` deploys staging, and production is deployed from the
+Actions tab (deploy, environment `prod`). CloudFormation runs `db-migrate` first and rolls the
+services only if it succeeds; a failed rollout rolls back.
+
+**Ops tools in AWS** run as one-off tasks from the same image. The `Services` stack's
+`OpsRunTask` output is the full `aws ecs run-task` command; change the command, e.g.
+`["node","report-now/main.mjs","--day","today"]` or `["node","resume-account/main.mjs","<account>"]`.
+
+**Check the foundation on Floci**: with the local stack up, `pnpm --filter @scm/infra floci`
+deploys the foundation stack to Floci (as `floci-*`, beside the local resources) and checks the
+queues, DLQs, settings, secrets and keys against what the services expect. CI does the same.
 
 ## Tests
 
@@ -152,16 +197,21 @@ so no Docker is needed for them. CI also builds every image and runs the whole f
 Floci stack: bootstrap, drop both sample campaigns, run every service, and wait until both
 campaigns are DONE, all 5 messages are DELIVERED by the mock's DLRs, the client mock got 5
 callbacks with its X-API-KEY, the Campaign API signs in a local user and shows only that
-account's campaign, and both reports are in the reports folder in today's format.
+account's campaign, and both reports are in the reports folder in today's format. It also
+builds the AWS image for arm64, synthesizes the CDK app for staging and production, and deploys
+the foundation stack to Floci.
 
 ## Build an image
 
 ```bash
-docker build --build-arg APP=<service-or-tool> -t scm-<name> .
+docker build --build-arg APP=all -t scm .                       # what AWS runs
+docker run --env-file … -e APP=sender scm                       # APP picks the service
+docker build --build-arg APP=<service-or-tool> -t scm-<name> .  # just one
 ```
 
-`scripts/build-app.mjs` bundles the entry point with esbuild into `dist/<name>/main.mjs`. For
-`campaign-api` it also builds the UI into `dist/campaign-api/ui`, which the image serves.
+`scripts/build-app.mjs` bundles each entry point with esbuild into `dist/<name>/main.mjs`
+(`all` = every service plus the AWS tools). For `campaign-api` it also builds the UI into
+`dist/campaign-api/ui`, which the service serves.
 
 ## Build steps
 
@@ -171,4 +221,4 @@ docker build --build-arg APP=<service-or-tool> -t scm-<name> .
 4. DLRs: Receiver, Processor, Callback sender ✓
 5. Reports: Report Builder, summary emails ✓
 6. Campaign control: API and UI ✓
-7. AWS infrastructure (CDK)
+7. AWS infrastructure (CDK) ✓

@@ -34,9 +34,15 @@ dlr_url, and writes the campaign report back to SFTP. Design: the HLD and LLD do
 - Business time comes from `@scm/core` clock functions, including timestamps written to
   the database (pass `now()`; don't rely on the database's `now()`), so `CLOCK_NOW` works.
 
+- Infrastructure: `infra/cdk`. A new service needs an entry in `SERVICES` and its size in
+  `src/config.ts`, and its IAM grants in `src/services-stack.ts` (only what the app calls).
+  A new queue goes in `QUEUES` (packages/config) and the stacks pick it up. Every finding of
+  the AWS Solutions checks needs a fix or an `acknowledge(...)` with the reason.
+
 ## Commands
 
     pnpm install
     pnpm typecheck
     pnpm test
-    node scripts/build-app.mjs <service>   # bundle for the Docker image
+    node scripts/build-app.mjs <service>   # bundle for the Docker image (all = every service)
+    cd infra/cdk && npx cdk synth --all -c env=prod -c config=env/example.json

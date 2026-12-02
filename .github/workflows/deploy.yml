@@ -1,0 +1,64 @@
+name: deploy
+
+# Deploys one environment with CDK after CI passes on main (staging), or by hand (any
+# environment; production waits for the approvals set on its GitHub environment).
+# Off until the repository variable DEPLOY_ENABLED is "true"; see README "Deploy to AWS".
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy
+        type: choice
+        options: [staging, prod]
+        default: staging
+
+permissions:
+  id-token: write # OIDC: no AWS keys stored in GitHub
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'staging' }}
+    env:
+      ENV_NAME: ${{ inputs.environment || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The image is built for Graviton (arm64) during cdk deploy.
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Environment settings
+        env:
+          SETTINGS: ${{ vars.SCM_INFRA_CONFIG }}
+        run: |
+          test -n "$SETTINGS" || { echo "Set the $ENV_NAME environment variable SCM_INFRA_CONFIG (see infra/cdk/env/example.json)"; exit 1; }
+          printf '%s' "$SETTINGS" > "infra/cdk/env/$ENV_NAME.json"
+      - name: Deploy (db-migrate runs before the services roll)
+        working-directory: infra/cdk
+        run: npx cdk deploy --all -c env="$ENV_NAME" --require-approval never --concurrency 2 --outputs-file outputs.json
+      - name: Outputs
+        working-directory: infra/cdk
+        run: cat outputs.json

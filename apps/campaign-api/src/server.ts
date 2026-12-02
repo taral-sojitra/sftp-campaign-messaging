@@ -22,8 +22,6 @@ export interface ApiDeps {
   };
   /** HMAC key for session cookies, from Secrets Manager. */
   sessionKey: () => Promise<string>;
-  /** Secure cookies (HTTPS only). Off only for the local stack on plain HTTP. */
-  secureCookies: boolean;
   /** A user with this many failed portal logins can't sign in. */
   maxBadLogins: number;
   /** Folder with the built UI (index.html, app.js, app.css); none serves the API alone. */
@@ -154,16 +152,14 @@ export function buildApi(d: ApiDeps): FastifyInstance {
     }
     await d.redis.del(failKey);
     const acct = await d.accounts.get(user.id);
-    reply.header(
-      'Set-Cookie',
-      sessionCookie(signSession({ sub: user.id, email: user.email }, await d.sessionKey()), d.secureCookies),
-    );
+    const token = signSession({ sub: user.id, email: user.email }, await d.sessionKey());
+    reply.header('Set-Cookie', sessionCookie(token, isHttps(req)));
     d.log.info({ account: user.id }, 'signed in');
     return me(acct, user.email, await d.redis.get(`paused:account:${acct.id}`));
   });
 
-  app.post('/v1/auth/logout', async (_req, reply) => {
-    reply.header('Set-Cookie', sessionCookie('', d.secureCookies, 0));
+  app.post('/v1/auth/logout', async (req, reply) => {
+    reply.header('Set-Cookie', sessionCookie('', isHttps(req), 0));
     return { ok: true };
   });
 
@@ -237,6 +233,11 @@ export function buildApi(d: ApiDeps): FastifyInstance {
     );
   }
   return app;
+}
+
+/** HTTPS as the browser sees it: behind the ALB, from X-Forwarded-Proto (trustProxy). */
+function isHttps(req: FastifyRequest): boolean {
+  return req.protocol === 'https';
 }
 
 function hostOf(origin: string): string | null {

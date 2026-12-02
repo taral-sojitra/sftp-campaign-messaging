@@ -62,7 +62,6 @@ beforeEach(async () => {
       },
     },
     sessionKey: async () => 'test-session-key',
-    secureCookies: false,
     maxBadLogins: 5,
     log: createLogger('test', 'test', 'silent'),
   });
@@ -118,6 +117,15 @@ describe('sign-in', () => {
     expect(String(res.headers['set-cookie'])).toMatch(
       /^scm_session=[^;]+; Path=\/; HttpOnly; SameSite=Strict/,
     );
+    expect(String(res.headers['set-cookie'])).not.toContain('Secure');
+    // Behind the ALB the browser is on HTTPS (X-Forwarded-Proto): the cookie is Secure.
+    const https = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/login',
+      headers: { 'x-forwarded-proto': 'https' },
+      payload: { email: 'user@client.test', password: PASSWORD },
+    });
+    expect(String(https.headers['set-cookie'])).toMatch(/; Secure$/);
   });
 
   it('answers a wrong password and an unknown email the same way', async () => {

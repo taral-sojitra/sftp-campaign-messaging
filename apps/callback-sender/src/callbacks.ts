@@ -127,6 +127,7 @@ export class CallbackSender {
     if (code >= 200 && code < 300) {
       await this.breaker.record(acct.id, true);
       this.d.metrics?.count('CallbacksSent', 1, { account: acct.id });
+      this.d.metrics?.count('CallbacksSent', 1);
       return 'sent';
     }
     const retryable = code === 0 || code >= 500 || code === 408 || code === 429;
@@ -149,6 +150,7 @@ export class CallbackSender {
       'callback failed',
     );
     this.d.metrics?.count('CallbacksFailed', 1, { account: acct.id });
+    this.d.metrics?.count('CallbacksFailed', 1); // all accounts, for the ops alarm
     return retryable ? 'failed' : 'refused';
   }
 }

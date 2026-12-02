@@ -20,30 +20,56 @@ jobs:
       # Unit and golden-file tests; SQL runs on real PostgreSQL in-process (PGlite).
       - run: pnpm test
       - name: Bundle every service and tool
-        run: for app in db-migrate sftp-poller file-processor campaign-pacer sender dlr-receiver dlr-processor callback-sender report-builder campaign-api; do node scripts/build-app.mjs $app; done
+        run: node scripts/build-app.mjs all
 
   docker:
-    # The images ECS will run: one Dockerfile, one APP per image.
+    # The image ECS runs: every service and AWS tool in one image, built for Graviton (arm64).
     runs-on: ubuntu-latest
     needs: test
-    strategy:
-      matrix:
-        app:
-          [
-            db-migrate,
-            sftp-poller,
-            file-processor,
-            campaign-pacer,
-            sender,
-            dlr-receiver,
-            dlr-processor,
-            callback-sender,
-            report-builder,
-            campaign-api,
-          ]
     steps:
       - uses: actions/checkout@v4
-      - run: docker build --build-arg APP=${{ matrix.app }} -t scm-${{ matrix.app }} .
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the AWS image (linux/arm64, APP=all)
+        run: docker buildx build --platform linux/arm64 --build-arg APP=all -t scm:ci --load .
+      - name: Every service and tool is in it, and a wrong APP fails clearly
+        run: |
+          docker run --rm --platform linux/arm64 --entrypoint sh scm:ci -c '
+            for a in sftp-poller file-processor campaign-pacer sender dlr-receiver dlr-processor \
+                     callback-sender report-builder campaign-api db-migrate resume-account replay-callbacks report-now; do
+              test -f "$a/main.mjs" || { echo "missing $a"; exit 1; }
+            done
+            test -f campaign-api/ui/index.html'
+          if docker run --rm --platform linux/arm64 -e APP=nope scm:ci; then exit 1; else test $? -eq 64; fi
+
+  infra:
+    # The CDK app: synthesize production and staging with the AWS Solutions checks on (an
+    # unexplained finding fails), then deploy the foundation stack (keys, bucket, queues,
+    # settings, secrets) to Floci and check it matches what the services expect.
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Synthesize production and staging
+        working-directory: infra/cdk
+        run: |
+          npx cdk synth --all -c env=prod -c config=env/example.json --quiet
+          npx cdk synth --all -c env=staging -c config=env/example.json --quiet
+      - name: Start Floci
+        run: |
+          docker run -d --name floci -p 4566:4566 floci/floci:latest
+          for i in $(seq 1 60); do curl -sf http://localhost:4566/ >/dev/null 2>&1 && break; sleep 2; done
+      - name: Deploy the foundation to Floci and check it
+        working-directory: infra/cdk
+        run: pnpm floci
+      - if: failure()
+        run: docker logs --tail 200 floci
 
   local-stack:
     # End to end on the Floci stack: bootstrap, drop the sample campaigns on SFTP, run every

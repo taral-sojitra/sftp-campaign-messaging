@@ -1,0 +1,21 @@
+{
+  "account": "123456789012",
+  "configDb": {
+    "secretArn": "arn:aws:secretsmanager:ap-south-1:123456789012:secret:portal/documentdb-AbCdEf",
+    "name": "portal",
+    "securityGroupId": "sg-0123456789abcdef0"
+  },
+  "vpc": {
+    "id": "vpc-0123456789abcdef0",
+    "availabilityZones": ["ap-south-1a", "ap-south-1b"],
+    "privateSubnetIds": ["subnet-0aaaaaaaaaaaaaaa1", "subnet-0aaaaaaaaaaaaaaa2"],
+    "publicSubnetIds": ["subnet-0bbbbbbbbbbbbbbb1", "subnet-0bbbbbbbbbbbbbbb2"]
+  },
+  "domain": {
+    "name": "campaigns.example.com",
+    "certificateArn": "arn:aws:acm:ap-south-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+  },
+  "opsEmails": ["ops@example.com"],
+  "alertFromEmail": "alerts@example.com",
+  "github": { "repo": "taral-sojitra/sftp-campaign-messaging", "createOidcProvider": true }
+}

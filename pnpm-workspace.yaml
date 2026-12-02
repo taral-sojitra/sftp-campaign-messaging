@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "apps/*"
   - "scripts"
+  - "infra/cdk"
 
 # esbuild needs its install script; ssh2's native add-ons are optional (pure JS fallback).
 onlyBuiltDependencies:

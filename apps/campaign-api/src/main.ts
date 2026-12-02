@@ -17,7 +17,6 @@ await runService('campaign-api', async (ctx) => {
     redis: ctx.redis,
     accounts: ctx.accounts,
     sessionKey: () => ctx.secrets.get(ctx.env.API_SESSION_KEY_SECRET_ARN),
-    secureCookies: !isLocal(ctx.env),
     maxBadLogins: ctx.env.LOGIN_MAX_BAD,
     ...(uiDir ? { uiDir } : {}),
     log: ctx.log,

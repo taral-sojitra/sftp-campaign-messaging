@@ -12,3 +12,8 @@ infra/local/data/
 infra/local/sftp/data/
 infra/local/sftp/client_key
 infra/local/sftp/client_key.pub
+cdk.out/
+infra/cdk/env/*.json
+!infra/cdk/env/example.json
+!infra/cdk/env/floci.json
+infra/cdk/outputs.json
