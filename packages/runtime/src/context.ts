@@ -15,6 +15,7 @@ import { type Database, createPool, dataKeyStore, fromPool } from '@scm/db';
 import { type Logger, Metrics, createLogger } from '@scm/observability';
 import { type SftpConnect, connectSftp } from '@scm/sftp';
 import { type Alerter, EmailAlerter } from './alerts';
+import { type Mailer, SesMailer } from './mailer';
 import { type ObjectStore, S3ObjectStore } from './objects';
 import { type QueueSender, SqsQueueSender } from './queue';
 import { type Redis, createRedis } from './redis';
@@ -34,6 +35,7 @@ export interface ServiceContext {
   accounts: AccountStore;
   settings(): Settings;
   alerter: Alerter;
+  mailer: Mailer;
   objects: ObjectStore;
   keyring: Keyring;
   sftp: SftpConnect;
@@ -103,6 +105,7 @@ export async function createServiceContext(
     accounts,
     settings: () => settings,
     alerter: new EmailAlerter(redis, aws.ses(), env.ALERT_FROM_EMAIL, ops, log),
+    mailer: new SesMailer(aws.ses(), env.ALERT_FROM_EMAIL),
     objects: new S3ObjectStore(aws.s3(), env.BUCKET),
     keyring: new Keyring(kmsDataKeys(aws.kms(), env.KMS_KEY_ALIAS), dataKeyStore(db)),
     sftp: connectSftp,

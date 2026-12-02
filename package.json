@@ -19,7 +19,7 @@
     "local:bootstrap": "tsx --env-file=.env.local scripts/local-bootstrap.ts",
     "local:drop": "tsx --env-file=.env.local scripts/local-drop.ts",
     "local:check": "tsx --env-file=.env.local scripts/local-check.ts",
-    "local:run": "concurrently --prefix-colors auto --names poller,processor,pacer,sender,receiver,dlr,callbacks \"pnpm:dev:poller\" \"pnpm:dev:processor\" \"pnpm:dev:pacer\" \"pnpm:dev:sender\" \"pnpm:dev:receiver\" \"pnpm:dev:dlr\" \"pnpm:dev:callbacks\"",
+    "local:run": "concurrently --prefix-colors auto --names poller,processor,pacer,sender,receiver,dlr,callbacks,reports \"pnpm:dev:poller\" \"pnpm:dev:processor\" \"pnpm:dev:pacer\" \"pnpm:dev:sender\" \"pnpm:dev:receiver\" \"pnpm:dev:dlr\" \"pnpm:dev:callbacks\" \"pnpm:dev:reports\"",
     "dev:poller": "pnpm --filter @scm/sftp-poller start",
     "dev:processor": "pnpm --filter @scm/file-processor start",
     "dev:pacer": "pnpm --filter @scm/campaign-pacer start",
@@ -27,9 +27,11 @@
     "dev:receiver": "pnpm --filter @scm/dlr-receiver start",
     "dev:dlr": "pnpm --filter @scm/dlr-processor start",
     "dev:callbacks": "pnpm --filter @scm/callback-sender start",
+    "dev:reports": "pnpm --filter @scm/report-builder start",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db-migrate.ts",
     "ops:resume-account": "tsx --env-file-if-exists=.env.local scripts/resume-account.ts",
-    "ops:replay-callbacks": "tsx --env-file-if-exists=.env.local scripts/replay-callbacks.ts"
+    "ops:replay-callbacks": "tsx --env-file-if-exists=.env.local scripts/replay-callbacks.ts",
+    "ops:report": "tsx --env-file-if-exists=.env.local scripts/report-now.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",

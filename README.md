@@ -28,6 +28,7 @@ promoted to real AWS with no code changes: only environment settings differ.
 | `apps/dlr-receiver` | HTTP endpoints for Kaleyra's SMS and WhatsApp callbacks: checks X-Callback-Key, queues them in batches of 10 |
 | `apps/dlr-processor` | Applies DLRs by the transition table, 10 per statement, and queues each status once for the client |
 | `apps/callback-sender` | One queue per account to the client's `dlr_url`, with today's payload, retries and a circuit breaker |
+| `apps/report-builder` | Campaign report in today's format to the client's reports folder (and S3), summary email with CSV |
 | `scripts/` | Local bootstrap, sample drops, `db-migrate`, the esbuild bundler |
 | `infra/local` | Docker Compose stack: Floci, PostgreSQL, MongoDB, Valkey, SFTP, Kaleyra and webhook mocks |
 | `samples/` | Anonymized SMS and WhatsApp files used by tests and local runs |
@@ -42,7 +43,7 @@ pnpm local:keys            # SSH key pair for the local SFTP server
 pnpm local:up              # Floci + PostgreSQL + MongoDB + Valkey + SFTP + mocks
 cp .env.local.example .env.local
 pnpm local:bootstrap       # bucket, queues + DLQs, KMS key, secrets, settings, schema, accounts
-pnpm local:run             # all 7 services in one terminal, output prefixed by name; Ctrl+C stops them
+pnpm local:run             # all 8 services in one terminal, output prefixed by name; Ctrl+C stops them
 pnpm local:drop --channel sms        # puts a sample MMSG + MDN pair in today's SFTP folder
 pnpm local:check           # today's files, campaigns, languages and message statuses
 ```
@@ -54,7 +55,7 @@ http://localhost:8082/__admin/requests. Sending only happens between
 9:00 AM and 8:59:30 PM IST, so outside those hours set `CLOCK_NOW` (below).
 
 Each service can also run alone (`pnpm dev:poller`, `dev:processor`, `dev:pacer`, `dev:sender`,
-`dev:receiver`, `dev:dlr`, `dev:callbacks`), e.g. to restart one after a change. The DLR
+`dev:receiver`, `dev:dlr`, `dev:callbacks`, `dev:reports`), e.g. to restart one after a change. The DLR
 Receiver listens on port 8090, where the Kaleyra mock posts its DLRs.
 
 With the local accounts' 1-minute schedule a dropped pair is picked up after about two
@@ -68,6 +69,10 @@ Rejected files get `<file>_ERROR.csv` in the client's reports folder, and an ale
 
 When Kaleyra refuses an account (low balance, bad key or sender), its campaigns pause and
 unsent messages stay queued. Once fixed: `pnpm ops:resume-account <account>`.
+
+Reports are due at 23:30 IST on the campaign's day for SMS and the next day for WhatsApp.
+To see one now (or rebuild one after a fix): `pnpm ops:report --day today` or
+`pnpm ops:report <campaign_key>`. It lands in `infra/local/sftp/data/reports/<dd-mm-yyyy>/<account>/`.
 
 When a client's `dlr_url` was down long enough for callbacks to give up (flag 16), replay
 them once it's back: `pnpm ops:replay-callbacks <account> <from-day> [to-day]`.
@@ -125,8 +130,8 @@ Unit and golden-file tests run anywhere. The database tests run the real migrati
 on PostgreSQL in-process (PGlite), and the SFTP tests run against an in-process SFTP server,
 so no Docker is needed for them. CI also builds every image and runs the whole flow on the
 Floci stack: bootstrap, drop both sample campaigns, run every service, and wait until both
-campaigns are DONE, all 5 messages are DELIVERED by the mock's DLRs, and the client mock
-got 5 callbacks with its X-API-KEY.
+campaigns are DONE, all 5 messages are DELIVERED by the mock's DLRs, the client mock got 5
+callbacks with its X-API-KEY, and both reports are in the reports folder in today's format.
 
 ## Build an image
 
@@ -142,6 +147,6 @@ docker build --build-arg APP=<service-or-tool> -t scm-<name> .
 2. Pickup: SFTP Poller, File Processor ✓
 3. Sending: Campaign Pacer, Sender, Kaleyra clients ✓
 4. DLRs: Receiver, Processor, Callback sender ✓
-5. Reports: Report Builder, summary emails
+5. Reports: Report Builder, summary emails ✓
 6. Campaign control: API and UI
 7. AWS infrastructure (CDK)

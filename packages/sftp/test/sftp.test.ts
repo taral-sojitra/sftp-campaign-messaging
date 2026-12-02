@@ -59,6 +59,16 @@ describe('SFTP client', () => {
     );
   });
 
+  it('uploads a local file and removes files', async () => {
+    const local = join(root, 'local-report.csv');
+    writeFileSync(local, '"a","b"\n"1","2"\n');
+    await sftp.upload(local, '/reports/02-12-2026/acme/r.csv.part');
+    expect(readFileSync(join(root, 'reports/02-12-2026/acme/r.csv.part'), 'utf8')).toBe('"a","b"\n"1","2"\n');
+    await sftp.remove('/reports/02-12-2026/acme/r.csv.part');
+    expect(await sftp.exists('/reports/02-12-2026/acme/r.csv.part')).toBe(false);
+    await sftp.remove('/reports/02-12-2026/acme/missing.csv'); // no error
+  });
+
   it('refuses a server whose host key does not match the pinned fingerprint', async () => {
     await expect(
       connectSftp({

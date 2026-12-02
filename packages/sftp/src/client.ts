@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { posix } from 'node:path';
 import type { Readable } from 'node:stream';
 import SftpClient from 'ssh2-sftp-client';
@@ -20,6 +21,10 @@ export interface SftpSession {
   rename(from: string, to: string): Promise<void>;
   /** Writes a whole file, creating missing parent folders. */
   writeFile(path: string, data: string | Buffer): Promise<void>;
+  /** Streams a local file up, creating missing parent folders. */
+  upload(localPath: string, path: string): Promise<void>;
+  /** Deletes a file; no error if it isn't there. */
+  remove(path: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -95,6 +100,18 @@ export const connectSftp: SftpConnect = async (target) => {
       const dir = posix.dirname(path);
       if ((await client.exists(dir)) === false) await client.mkdir(dir, true);
       await client.put(Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8'), path);
+    },
+    async upload(localPath, path) {
+      const dir = posix.dirname(path);
+      if ((await client.exists(dir)) === false) await client.mkdir(dir, true);
+      await client.put(createReadStream(localPath), path);
+    },
+    async remove(path) {
+      try {
+        await client.delete(path);
+      } catch (err) {
+        if (!isMissing(err)) throw err;
+      }
     },
     async close() {
       await client.end().catch(() => {});

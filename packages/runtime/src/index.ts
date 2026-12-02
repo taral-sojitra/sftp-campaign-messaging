@@ -11,3 +11,4 @@ export * from './counters';
 export * from './callbacks';
 export * from './queues';
 export * from './breaker';
+export * from './mailer';

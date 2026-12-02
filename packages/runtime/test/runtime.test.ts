@@ -45,3 +45,31 @@ describe('token bucket', () => {
     expect(await bucket.tryTake('b', 10, 40)).toBe(0);
   });
 });
+
+describe('mailer', () => {
+  it('builds a multipart message with the CSV attached', async () => {
+    const { buildMime } = await import('../src/index');
+    const mime = buildMime(
+      'alerts@x.test',
+      {
+        to: ['a@x.test', 'b@x.test'],
+        subject: 'Campaign report: SEG-1 (SMS)',
+        text: 'Totals\n',
+        attachments: [
+          {
+            filename: 'SEG-1_Summary.csv',
+            content: '"a","b"\n1,2\n',
+            contentType: 'text/csv; charset=UTF-8',
+          },
+        ],
+      },
+      'BOUNDARY',
+    ).toString();
+    expect(mime).toContain('To: a@x.test, b@x.test\r\n');
+    expect(mime).toContain('Subject: Campaign report: SEG-1 (SMS)\r\n');
+    expect(mime).toContain('Content-Type: multipart/mixed; boundary="BOUNDARY"');
+    expect(mime).toContain('Content-Disposition: attachment; filename="SEG-1_Summary.csv"');
+    expect(mime).toContain(Buffer.from('"a","b"\n1,2\n').toString('base64'));
+    expect(mime.endsWith('--BOUNDARY--\r\n')).toBe(true);
+  });
+});

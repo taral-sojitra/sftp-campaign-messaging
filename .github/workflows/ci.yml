@@ -20,7 +20,7 @@ jobs:
       # Unit and golden-file tests; SQL runs on real PostgreSQL in-process (PGlite).
       - run: pnpm test
       - name: Bundle every service and tool
-        run: for app in db-migrate sftp-poller file-processor campaign-pacer sender dlr-receiver dlr-processor callback-sender; do node scripts/build-app.mjs $app; done
+        run: for app in db-migrate sftp-poller file-processor campaign-pacer sender dlr-receiver dlr-processor callback-sender report-builder; do node scripts/build-app.mjs $app; done
 
   docker:
     # The images ECS will run: one Dockerfile, one APP per image.
@@ -28,7 +28,7 @@ jobs:
     needs: test
     strategy:
       matrix:
-        app: [db-migrate, sftp-poller, file-processor, campaign-pacer, sender, dlr-receiver, dlr-processor, callback-sender]
+        app: [db-migrate, sftp-poller, file-processor, campaign-pacer, sender, dlr-receiver, dlr-processor, callback-sender, report-builder]
     steps:
       - uses: actions/checkout@v4
       - run: docker build --build-arg APP=${{ matrix.app }} -t scm-${{ matrix.app }} .
@@ -72,6 +72,7 @@ jobs:
           pnpm dev:receiver > receiver.log 2>&1 &
           pnpm dev:dlr > dlr.log 2>&1 &
           pnpm dev:callbacks > callbacks.log 2>&1 &
+          pnpm dev:reports > reports.log 2>&1 &
       - run: pnpm local:drop --channel sms && pnpm local:drop --channel whatsapp
       - name: Wait for both campaigns to be sent (DONE) and all 5 messages DELIVERED
         run: pnpm local:check --expect 2 --status DONE --delivered 5 --wait 480
@@ -92,11 +93,26 @@ jobs:
           done
           curl -s localhost:8082/__admin/requests | jq '.requests[0].request.body' || true
           test "$n" -eq 5
+      - name: Reports land in the client's reports folder in today's format
+        run: |
+          pnpm ops:report --day today
+          dir="infra/local/sftp/data/reports/$(TZ=Asia/Kolkata date +%d-%m-%Y)"
+          for i in $(seq 1 30); do
+            [ "$(find "$dir" -name '*_Report.csv' 2>/dev/null | wc -l)" -ge 2 ] && break
+            sleep 2
+          done
+          find "$dir" -name '*_Report*' | sort
+          sms=$(find "$dir/local-sms-1" -name '*_Report.csv'); wa=$(find "$dir/local-wa-1" -name '*_Report.csv')
+          head -2 "$sms"; head -2 "$wa"
+          test "$(wc -l < "$sms")" -eq 4 && test "$(wc -l < "$wa")" -eq 3
+          head -1 "$sms" | grep -q '^"sender_id","submit_ids","message","channel","createdAt"'
+          test "$(grep -c '"DELIVERED"' "$sms")" -eq 3 && test "$(grep -c '"DELIVERED"' "$wa")" -eq 2
+          test -z "$(find "$dir" -name '*.part')"
       - if: always()
         run: |
           echo '--- poller'; tail -n 100 poller.log || true
           echo '--- processor'; tail -n 100 processor.log || true
           echo '--- pacer'; tail -n 100 pacer.log || true
           echo '--- sender'; tail -n 100 sender.log || true
-          for f in receiver dlr callbacks; do echo "--- $f"; tail -n 60 $f.log || true; done
+          for f in receiver dlr callbacks reports; do echo "--- $f"; tail -n 60 $f.log || true; done
           docker compose -f infra/local/docker-compose.yml logs --tail=50

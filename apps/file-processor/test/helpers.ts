@@ -60,6 +60,8 @@ export class MemorySftp {
       },
       rename: async () => {},
       writeFile: async (p, data) => void this.files.set(p, data.toString()),
+      upload: async () => {},
+      remove: async (p) => void this.files.delete(p),
       close: async () => {},
     };
   }

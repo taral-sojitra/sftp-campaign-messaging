@@ -230,6 +230,43 @@ importers:
         specifier: ^8.9.0
         version: 8.13.1(@types/ioredis-mock@8.2.8(ioredis@5.11.1))(ioredis@5.11.1)
 
+  apps/report-builder:
+    dependencies:
+      '@scm/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@scm/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@scm/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
+      '@scm/csv':
+        specifier: workspace:*
+        version: link:../../packages/csv
+      '@scm/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@scm/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
+      '@scm/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@scm/sftp':
+        specifier: workspace:*
+        version: link:../../packages/sftp
+    devDependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.3.0
+        version: 0.3.16
+      '@types/ioredis-mock':
+        specifier: ^8.2.0
+        version: 8.2.8(ioredis@5.11.1)
+      ioredis-mock:
+        specifier: ^8.9.0
+        version: 8.13.1(@types/ioredis-mock@8.2.8(ioredis@5.11.1))(ioredis@5.11.1)
+
   apps/sender:
     dependencies:
       '@scm/config':

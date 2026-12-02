@@ -90,3 +90,10 @@ export function testAccount(
     },
   });
 }
+
+export class MemoryMailer {
+  readonly sent: import('./mailer').Mail[] = [];
+  async send(mail: import('./mailer').Mail) {
+    this.sent.push(mail);
+  }
+}
