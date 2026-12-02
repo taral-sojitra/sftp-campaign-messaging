@@ -1,0 +1,65 @@
+name: load-test
+
+# A bigger load test than CI's smoke run, on demand: the local stack (Floci, mocks) on a
+# GitHub runner, every service, then pnpm load:test with these settings. The result is the
+# job summary. It measures the code path on one runner, not AWS capacity.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [sms, whatsapp]
+        default: sms
+      rows:
+        description: Rows per account
+        default: '20000'
+      accounts:
+        description: Accounts sending at once
+        default: '1'
+      tps:
+        description: TPS per account
+        default: '100'
+      latency_ms:
+        description: Kaleyra mock latency per call (ms)
+        default: '150'
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm local:keys
+      - run: pnpm local:up
+      - name: Wait for PostgreSQL and Floci
+        run: |
+          for i in $(seq 1 60); do
+            docker compose -f infra/local/docker-compose.yml exec -T postgres pg_isready -U postgres >/dev/null 2>&1 \
+              && curl -sf http://localhost:4566/ >/dev/null 2>&1 && break
+            sleep 2
+          done
+      - name: Configure (clock pinned to 10:00 IST today, inside the send window)
+        run: |
+          cp .env.local.example .env.local
+          echo "CLOCK_NOW=$(TZ=Asia/Kolkata date +%Y-%m-%d)T10:00:00+05:30" >> .env.local
+          echo "LOG_LEVEL=info" >> .env.local
+      - run: pnpm local:bootstrap
+      - name: Start the services
+        run: |
+          for s in poller processor pacer sender receiver dlr callbacks reports; do
+            pnpm dev:$s > $s.log 2>&1 &
+          done
+      - name: Load test
+        run: |
+          pnpm load:test --channel ${{ inputs.channel }} --rows ${{ inputs.rows }} --accounts ${{ inputs.accounts }} \
+            --tps ${{ inputs.tps }} --latency-ms ${{ inputs.latency_ms }} --timeout 6000
+      - if: always()
+        run: cat load-test-results/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - if: failure()
+        run: for s in poller processor pacer sender receiver dlr callbacks reports; do echo "--- $s"; tail -n 80 $s.log; done
