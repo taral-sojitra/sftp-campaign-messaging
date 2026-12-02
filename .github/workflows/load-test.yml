@@ -24,7 +24,7 @@ on:
         default: '150'
       sender_chunks:
         description: Chunks one Sender process sends at once (SENDER_CHUNKS, 10 calls each)
-        default: '5'
+        default: '15'
 
 jobs:
   load:

@@ -44,7 +44,9 @@ const EnvSchema = z
     /** A portal user with this many failed logins (badLoginCount) can't sign in. */
     LOGIN_MAX_BAD: z.coerce.number().int().positive().default(5),
     /** Chunks a Sender task sends at once, per channel queue (10 calls in flight each). */
-    SENDER_CHUNKS: z.coerce.number().int().positive().default(5),
+    // 15: in the load test one Sender process kept 3 accounts at 100 TPS each (300/s) with
+    // 150 ms Kaleyra latency; with 5 it managed about 200/s, shared unevenly.
+    SENDER_CHUNKS: z.coerce.number().int().positive().default(15),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   })
   .refine((e) => e.PG_URL || e.PG_SECRET_ARN, { message: 'Set PG_URL (local) or PG_SECRET_ARN (AWS)' })

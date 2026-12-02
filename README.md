@@ -117,7 +117,20 @@ pnpm load:test --channel whatsapp --tps 80 --latency-ms 300
 
 It only runs against the local Kaleyra mock (it refuses any other `KALEYRA_BASE_URL`), and
 only inside the send window (set `CLOCK_NOW` otherwise). On a laptop it measures the code
-path, not AWS capacity; CI runs a 3,000-row version on every push.
+path, not AWS capacity; CI runs a 3,000-row version on every push, and the `load-test`
+workflow (Actions tab) runs any size on a GitHub runner, with the result as the job summary.
+
+Results on a GitHub runner (4 vCPU, every service and container on it, one Sender process):
+
+| Load | Kaleyra mock | Result |
+| --- | --- | --- |
+| 1 SMS account, 3,000 rows, 100 TPS | 150 ms | 100/s steady; DLRs and callbacks keep up |
+| 1 WhatsApp account, 5,000 rows, 80 TPS | 300 ms | 80/s steady |
+| 3 SMS accounts, 10,000 rows each, 100 TPS each | 150 ms | 100/s each (300/s); DLRs up to 358/s, callbacks up to 497/s |
+| the same, `SENDER_CHUNKS=5` | 150 ms | about 200/s in all, shared unevenly (59–76/s each) |
+
+Pickup takes about 2 minutes with the local accounts' 1-minute schedule (two unchanged
+sightings); split, DLRs, callbacks and the report each add seconds.
 
 ### If something doesn't start
 
