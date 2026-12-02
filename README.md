@@ -80,6 +80,12 @@ then `local:up` and `local:bootstrap` again.
 
 ### If something doesn't start
 
+Run `pnpm local:doctor` first. It checks the software the stack needs (Node.js 22+, pnpm 10,
+Git, Docker Desktop running, Docker Compose v2, and Git Bash on Windows), whether your copy
+is behind `origin/main`, which PostgreSQL, MongoDB or Redis is installed on the machine
+itself, which programs listen on each port, and whether each container accepts our login.
+Every ✗ line says what to do.
+
 - **`password authentication failed for user "postgres"`**: an older `.env.local` still points
   at port 5432, where a PostgreSQL installed on the laptop answers. The containers use
   55432 (PostgreSQL), 57017 (MongoDB) and 56379 (Valkey); copy `.env.local.example` again

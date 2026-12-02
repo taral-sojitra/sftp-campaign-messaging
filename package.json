@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "format": "prettier --write .",
     "build:app": "node scripts/build-app.mjs",
+    "local:doctor": "tsx scripts/local-doctor.ts",
     "local:keys": "bash infra/local/make-sftp-key.sh",
     "local:up": "docker compose -f infra/local/docker-compose.yml up -d",
     "local:down": "docker compose -f infra/local/docker-compose.yml down -v",
