@@ -92,6 +92,12 @@ export class Poller {
       for (const f of entries) {
         const seen = await this.sightings.observe(accountId, day, f, nowMs);
         if (seen.claimed) continue;
+        if (seen.checks === 0 && seen.since === nowMs) {
+          this.d.log.info(
+            { account: accountId, file: f.name, size: f.size },
+            'file seen; picking it up once it stays unchanged for 2 polls',
+          );
+        }
         if (pastDeadline || isAfterPickupCutoff(toIst(new Date(seen.firstSeen)))) {
           if (await this.reportLate(acct, session, day, fdate, f.name)) result.late.push(f.name);
           continue;

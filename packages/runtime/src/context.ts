@@ -46,7 +46,10 @@ export async function createServiceContext(
 ): Promise<ServiceContext & { close(): Promise<void> }> {
   const env = loadEnv();
   const log = createLogger(service, env.ENV, env.LOG_LEVEL);
-  const metrics = new Metrics('SftpCampaign', { service, env: env.ENV });
+  // Locally the metric lines would only bury the logs; set METRICS=1 to see them.
+  const quiet = env.ENV === 'local' && process.env.METRICS !== '1';
+  const dims = { service, env: env.ENV };
+  const metrics = quiet ? new Metrics('SftpCampaign', dims, () => {}) : new Metrics('SftpCampaign', dims);
   const aws = new AwsClients(env);
   const secrets = new SecretReader(aws.secrets());
   const queues = new QueueResolver(aws.sqs(), env.QUEUE_PREFIX);
@@ -118,7 +121,7 @@ export async function runService(
   main: (ctx: ServiceContext) => Promise<void>,
 ): Promise<void> {
   const ctx = await createServiceContext(service);
-  ctx.log.info({ env: ctx.env.ENV, endpoint: ctx.env.AWS_ENDPOINT_URL ?? 'aws' }, 'started');
+  ctx.log.info({ endpoint: ctx.env.AWS_ENDPOINT_URL ?? 'aws' }, 'started');
   try {
     await main(ctx);
   } catch (err) {
