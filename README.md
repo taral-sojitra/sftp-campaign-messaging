@@ -42,13 +42,7 @@ pnpm local:keys            # SSH key pair for the local SFTP server
 pnpm local:up              # Floci + PostgreSQL + MongoDB + Valkey + SFTP + mocks
 cp .env.local.example .env.local
 pnpm local:bootstrap       # bucket, queues + DLQs, KMS key, secrets, settings, schema, accounts
-pnpm dev:poller            # one terminal each
-pnpm dev:processor
-pnpm dev:pacer
-pnpm dev:sender
-pnpm dev:receiver          # DLRs from the Kaleyra mock arrive here (port 8090)
-pnpm dev:dlr
-pnpm dev:callbacks
+pnpm local:run             # all 7 services in one terminal, output prefixed by name; Ctrl+C stops them
 pnpm local:drop --channel sms        # puts a sample MMSG + MDN pair in today's SFTP folder
 pnpm local:check           # today's files, campaigns, languages and message statuses
 ```
@@ -58,6 +52,10 @@ second later posts a DELIVERED DLR back to the DLR Receiver. Callbacks then go t
 client mock (:8082). Request logs: http://localhost:8081/__admin/requests and
 http://localhost:8082/__admin/requests. Sending only happens between
 9:00 AM and 8:59:30 PM IST, so outside those hours set `CLOCK_NOW` (below).
+
+Each service can also run alone (`pnpm dev:poller`, `dev:processor`, `dev:pacer`, `dev:sender`,
+`dev:receiver`, `dev:dlr`, `dev:callbacks`), e.g. to restart one after a change. The DLR
+Receiver listens on port 8090, where the Kaleyra mock posts its DLRs.
 
 With the local accounts' 1-minute schedule a dropped pair is picked up after about two
 minutes (two unchanged checks two intervals apart), renamed to `.end`, and split into

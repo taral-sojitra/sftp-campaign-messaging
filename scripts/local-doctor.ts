@@ -105,7 +105,11 @@ const pnpmV = run('pnpm --version');
 if (major(pnpmV) >= 10) ok(`pnpm ${pnpmV}`);
 else bad(`pnpm ${pnpmV ?? 'not found'}`, 'run: corepack enable  (then open a new terminal)');
 const gitV = run('git --version');
-gitV ? ok(gitV) : bad('Git not found', 'install Git (https://git-scm.com)');
+if (gitV) ok(gitV);
+else
+  info(
+    "! git is not on this terminal's PATH: fine if you pull with GitHub Desktop or your IDE; to use `git pull` here, install Git for Windows",
+  );
 const dockerV = run('docker version --format "{{.Server.Version}}"');
 if (dockerV) ok(`Docker Engine ${dockerV} (running)`);
 else bad('Docker is not running or not installed', 'install Docker Desktop and start it');
@@ -208,10 +212,14 @@ if (!existsSync(envPath)) {
     if (!up) bad(`${name}: nothing answers on ${at.host}:${at.port}`, 'run: pnpm local:up');
     else ok(`${name}: ${at.host}:${at.port} is open`);
     if (who.length) info(`listening: ${who.join(', ')}`);
-    if (who.length > 1) {
+    // Docker Desktop publishes each port through its own processes (two on Windows).
+    const others = who.filter(
+      (w) => !/^(com\.docker\.|wslrelay|vpnkit|docker-proxy|dockerd|Docker)/i.test(w),
+    );
+    if (others.length && others.length < who.length) {
       bad(
-        `${name}: more than one program listens on port ${at.port}`,
-        'one is probably a database installed on Windows; stop it, or keep the stack on its own port',
+        `${name}: ${others.join(', ')} also listens on port ${at.port}, besides Docker`,
+        'stop that program, or move the stack to another port in infra/local/docker-compose.yml and .env.local',
       );
     }
   }
@@ -220,7 +228,7 @@ if (!existsSync(envPath)) {
   const client = new pg.Client({ connectionString: env.PG_URL, connectionTimeoutMillis: 3000 });
   try {
     await client.connect();
-    const v = await client.query<{ v: string }>('SHOW server_version');
+    const v = await client.query<{ v: string }>("SELECT current_setting('server_version') AS v");
     ok(`PostgreSQL accepts postgres/local (server ${v.rows[0]!.v})`);
   } catch (err) {
     const e = err as { code?: string; message: string };
