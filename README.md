@@ -36,7 +36,8 @@ pnpm local:bootstrap       # bucket, queues + DLQs, KMS key, secrets, settings, 
 pnpm local:drop --channel sms        # puts a sample MMSG + MDN pair in today's SFTP folder
 ```
 
-Floci's console is at http://localhost:4566/_floci/ui. To start clean: `pnpm local:down`,
+Use the AWS CLI against Floci to look around, e.g.
+`aws --endpoint-url http://localhost:4566 sqs list-queues`. To start clean: `pnpm local:down`,
 then `local:up` and `local:bootstrap` again.
 
 ## From Floci to AWS
