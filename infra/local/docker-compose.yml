@@ -52,6 +52,9 @@ services:
     # Kaleyra SMS v1 and WhatsApp v2 send APIs. Each accepted message gets a DELIVERED DLR
     # a second later, posted to the DLR Receiver on the host (pnpm dev:receiver, port 8090).
     image: wiremock/wiremock:3.9.1
+    # Async responses: a delayed reply (load tests set a latency) doesn't hold a Jetty thread.
+    # With the defaults the mock itself capped sends at about 130/s at 150 ms.
+    command: ["--async-response-enabled=true", "--async-response-threads=200", "--container-threads=200"]
     ports: ["8081:8080"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
@@ -60,6 +63,7 @@ services:
   webhook-mock:
     # The client's dlr_url. Records every callback so tests can check them.
     image: wiremock/wiremock:3.9.1
+    command: ["--container-threads=100"]
     ports: ["8082:8080"]
     volumes:
       - ./mocks/webhook:/home/wiremock
