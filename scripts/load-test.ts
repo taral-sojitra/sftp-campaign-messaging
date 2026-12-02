@@ -97,7 +97,8 @@ const admin = (base: string, path: string, body?: unknown) =>
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).then(async (r) => {
     if (!r.ok) throw new Error(`${base}/__admin/${path}: HTTP ${r.status}`);
-    return r.json() as Promise<Record<string, unknown>>;
+    const text = await r.text(); // updates answer with an empty body
+    return (text ? JSON.parse(text) : {}) as Record<string, unknown>;
   });
 const before = ((await admin(kaleyra.origin, 'settings')).settings ?? {}) as Record<string, unknown>;
 await admin(kaleyra.origin, 'settings', { ...before, fixedDelay: latencyMs });
