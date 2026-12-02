@@ -114,7 +114,9 @@ const dockerV = run('docker version --format "{{.Server.Version}}"');
 if (dockerV) ok(`Docker Engine ${dockerV} (running)`);
 else bad('Docker is not running or not installed', 'install Docker Desktop and start it');
 const composeV = run('docker compose version --short');
-composeV ? ok(`Docker Compose ${composeV}`) : bad('Docker Compose v2 not found', 'update Docker Desktop');
+composeV
+  ? ok(`Docker Compose ${composeV}`)
+  : bad('Docker Compose (v2 or newer) not found', 'update Docker Desktop');
 
 console.log('\nThis copy of the repo');
 run('git fetch -q origin');

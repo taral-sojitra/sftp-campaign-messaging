@@ -27,13 +27,13 @@ You need four tools, plus the AWS CLI if you'll look inside Floci or deploy. Eve
 comes as containers or as packages that `pnpm install` fetches, so don't install those on your
 machine.
 
-| Tool                                                                      | Version                      | What it's for                                   | Check with                                  |
-| ------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------- | ------------------------------------------- |
-| Git                                                                       | any recent                   | getting and updating the code                   | `git --version`                             |
-| Node.js                                                                   | **24** (the repo's `.nvmrc`) | running the services, scripts and tests         | `node --version` → `v24.…`                  |
-| pnpm                                                                      | **10**, through Corepack     | installing packages, running every command here | `pnpm --version` → `10.…` (inside the repo) |
-| Docker Desktop (Windows, macOS) or Docker Engine (Linux), with Compose v2 | recent                       | the local stack's containers                    | `docker compose version` → `v2.…`           |
-| AWS CLI v2                                                                | optional                     | looking inside Floci; deploying to AWS          | `aws --version`                             |
+| Tool                                                                               | Version                      | What it's for                                   | Check with                                  |
+| ---------------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------- | ------------------------------------------- |
+| Git                                                                                | any recent                   | getting and updating the code                   | `git --version`                             |
+| Node.js                                                                            | **24** (the repo's `.nvmrc`) | running the services, scripts and tests         | `node --version` → `v24.…`                  |
+| pnpm                                                                               | **10**, through Corepack     | installing packages, running every command here | `pnpm --version` → `10.…` (inside the repo) |
+| Docker Desktop (Windows, macOS) or Docker Engine (Linux), with Compose v2 or newer | recent                       | the local stack's containers                    | `docker compose version` → v2 or newer      |
+| AWS CLI v2                                                                         | optional                     | looking inside Floci; deploying to AWS          | `aws --version`                             |
 
 Your machine needs about 8 GB of RAM, 5 GB of free disk, and these ports free: 4566, 55432, 57017, 56379, 2222, 8081, 8082 (containers), 8090 and 8092
 (DLR Receiver and Campaign API).
