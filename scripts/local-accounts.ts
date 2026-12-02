@@ -32,7 +32,7 @@ export const LOCAL_SMS_ACCOUNT = {
       },
       sftp_key_secret_arn: 'scm/local/sftp-key',
       callback_token_secret_arn: 'scm/local/callback-token',
-      report_client_folder: 'local-sms-client',
+      report_client_folder: '/sftpprod.campaigns/reports/local-sms-1',
     },
   },
 };
@@ -65,7 +65,7 @@ export const LOCAL_WHATSAPP_ACCOUNT = {
       },
       sftp_key_secret_arn: 'scm/local/sftp-key',
       callback_token_secret_arn: 'scm/local/callback-token',
-      report_client_folder: 'local-wa-client',
+      report_client_folder: '/sftpprod.campaigns/reports/local-wa-1',
     },
   },
 };

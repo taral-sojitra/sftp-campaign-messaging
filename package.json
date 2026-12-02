@@ -17,6 +17,9 @@
     "local:down": "docker compose -f infra/local/docker-compose.yml down -v",
     "local:bootstrap": "tsx --env-file=.env.local scripts/local-bootstrap.ts",
     "local:drop": "tsx --env-file=.env.local scripts/local-drop.ts",
+    "local:check": "tsx --env-file=.env.local scripts/local-check.ts",
+    "dev:poller": "pnpm --filter @scm/sftp-poller start",
+    "dev:processor": "pnpm --filter @scm/file-processor start",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db-migrate.ts"
   },
   "devDependencies": {
@@ -27,10 +30,5 @@
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
   }
 }

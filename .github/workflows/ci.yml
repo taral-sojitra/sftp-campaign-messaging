@@ -19,12 +19,24 @@ jobs:
       - run: pnpm typecheck
       # Unit and golden-file tests; SQL runs on real PostgreSQL in-process (PGlite).
       - run: pnpm test
-      - name: Bundle the migration tool
-        run: node scripts/build-app.mjs db-migrate
+      - name: Bundle every service and tool
+        run: for app in db-migrate sftp-poller file-processor; do node scripts/build-app.mjs $app; done
+
+  docker:
+    # The images ECS will run: one Dockerfile, one APP per image.
+    runs-on: ubuntu-latest
+    needs: test
+    strategy:
+      matrix:
+        app: [db-migrate, sftp-poller, file-processor]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg APP=${{ matrix.app }} -t scm-${{ matrix.app }} .
 
   local-stack:
-    # Brings up the Floci stack and runs the bootstrap, so a broken compose file,
-    # migration or bootstrap step fails before anything is promoted to AWS.
+    # End to end on the Floci stack: bootstrap, drop the sample campaigns on SFTP, run the
+    # Poller and File Processor, and wait until both campaigns are RUNNING. A broken compose
+    # file, migration, bootstrap or service fails here, before anything reaches AWS.
     runs-on: ubuntu-latest
     needs: test
     steps:
@@ -44,8 +56,23 @@ jobs:
               && curl -sf http://localhost:4566/ >/dev/null 2>&1 && break
             sleep 2
           done
-      - run: cp .env.local.example .env.local
+      - name: Configure (clock pinned to 10:00 IST today, inside the send window)
+        run: |
+          cp .env.local.example .env.local
+          echo "CLOCK_NOW=$(TZ=Asia/Kolkata date +%Y-%m-%d)T10:00:00+05:30" >> .env.local
+          echo "LOG_LEVEL=info" >> .env.local
       - run: pnpm local:bootstrap
+      - name: Start the Poller and File Processor
+        run: |
+          pnpm dev:poller > poller.log 2>&1 &
+          pnpm dev:processor > processor.log 2>&1 &
       - run: pnpm local:drop --channel sms && pnpm local:drop --channel whatsapp
+      - name: Wait for both campaigns to be RUNNING
+        run: pnpm local:check --expect 2 --wait 420
+      - name: Files were renamed to .end on the SFTP server
+        run: test "$(find infra/local/sftp/data -name '*.csv.end' | wc -l)" -eq 4
       - if: always()
-        run: docker compose -f infra/local/docker-compose.yml logs --tail=100
+        run: |
+          echo '--- poller'; tail -n 100 poller.log || true
+          echo '--- processor'; tail -n 100 processor.log || true
+          docker compose -f infra/local/docker-compose.yml logs --tail=50

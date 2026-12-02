@@ -2,3 +2,10 @@ packages:
   - "packages/*"
   - "apps/*"
   - "scripts"
+
+# esbuild needs its install script; ssh2's native add-ons are optional (pure JS fallback).
+onlyBuiltDependencies:
+  - esbuild
+ignoredBuiltDependencies:
+  - cpu-features
+  - ssh2

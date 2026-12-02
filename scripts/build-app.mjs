@@ -37,9 +37,20 @@ await build({
     'gcp-metadata',
     '@aws-sdk/credential-providers',
     'pino-pretty',
+    // ssh2's optional native speed-ups; it falls back to pure JS when they're missing.
+    'cpu-features',
+    '*.node',
   ],
-  // Some CommonJS dependencies call require(); give the ESM bundle one.
+  // CommonJS dependencies call require() and read __dirname (ssh2 does at load time);
+  // give the ESM bundle both.
   banner: {
-    js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
+    js: [
+      "import { createRequire as __cr } from 'node:module';",
+      "import { fileURLToPath as __fu } from 'node:url';",
+      "import { dirname as __dn } from 'node:path';",
+      'const require = __cr(import.meta.url);',
+      'const __filename = __fu(import.meta.url);',
+      'const __dirname = __dn(__filename);',
+    ].join(' '),
   },
 });

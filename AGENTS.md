@@ -24,6 +24,16 @@ dlr_url, and writes the campaign report back to SFTP. Design: the HLD and LLD do
 - **Migrations.** Add a new file in `packages/db/migrations` and list it in `MIGRATIONS`.
   Never edit a migration that has shipped.
 
+## Where things go
+
+- A new service: `apps/<name>/src/main.ts` calling `runService` from `@scm/runtime`; its
+  logic in modules that take their dependencies as an object, so tests pass fakes
+  (`@scm/runtime/testing`, `@scm/db/testing` for PGlite, `@scm/sftp/testing` for SFTP).
+- Queue handlers must survive redelivery: check state first, write with `ON CONFLICT`, and
+  mark the input done (e.g. `files.status`) only after every side effect.
+- Business time comes from `@scm/core` clock functions, including timestamps written to
+  the database (pass `now()`; don't rely on the database's `now()`), so `CLOCK_NOW` works.
+
 ## Commands
 
     pnpm install

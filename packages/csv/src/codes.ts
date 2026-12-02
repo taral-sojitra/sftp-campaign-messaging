@@ -39,7 +39,7 @@ export function codeFromNumber(n: number): RejectionCode {
 export class FileRejection extends Error {
   constructor(
     readonly code: FileCode,
-    detail?: string,
+    readonly detail?: string,
   ) {
     super(detail ? `${REJECTIONS[code]}: ${detail}` : REJECTIONS[code]);
   }

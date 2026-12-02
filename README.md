@@ -18,7 +18,10 @@ promoted to real AWS with no code changes: only environment settings differ.
 | `packages/crypto` | Envelope encryption: KMS data key per org per day, AES-256-GCM |
 | `packages/db` | PostgreSQL migrations, daily partitions, retention, DLR update SQL |
 | `packages/observability` | JSON logger with masking, CloudWatch EMF metrics |
-| `apps/` | The services (added step by step: poller, file processor, pacer, sender, DLR, callbacks, reports, API) |
+| `packages/sftp` | SFTP client (key auth, pinned host key) and an in-process SFTP server for tests |
+| `packages/runtime` | Service start-up (one context from the environment), SQS consumer, Redis locks, S3, alert emails |
+| `apps/sftp-poller` | Poll schedule, stability check, claim to S3 + `files`, rename to `.end`, F007 for late files |
+| `apps/file-processor` | Validates and pairs MMSG/MDN, splits languages into encrypted messages and chunks, 8:30 PM cut-off |
 | `scripts/` | Local bootstrap, sample drops, `db-migrate`, the esbuild bundler |
 | `infra/local` | Docker Compose stack: Floci, PostgreSQL, MongoDB, Valkey, SFTP, Kaleyra and webhook mocks |
 | `samples/` | Anonymized SMS and WhatsApp files used by tests and local runs |
@@ -33,8 +36,19 @@ pnpm local:keys            # SSH key pair for the local SFTP server
 pnpm local:up              # Floci + PostgreSQL + MongoDB + Valkey + SFTP + mocks
 cp .env.local.example .env.local
 pnpm local:bootstrap       # bucket, queues + DLQs, KMS key, secrets, settings, schema, accounts
+pnpm dev:poller            # in one terminal
+pnpm dev:processor         # in another
 pnpm local:drop --channel sms        # puts a sample MMSG + MDN pair in today's SFTP folder
+pnpm local:check           # today's files, campaigns, languages and message counts
 ```
+
+With the local accounts' 1-minute schedule a dropped pair is picked up after about two
+minutes (two unchanged checks two intervals apart), renamed to `.end`, and split into
+messages a few seconds later. To try the evening rules, set `CLOCK_NOW` in `.env.local`
+(e.g. `2026-12-02T20:29:00+05:30`); the clock keeps moving from there.
+
+Rejected files get `<file>_ERROR.csv` in `<report_client_folder>/<dd-mm-yyyy>/` on the
+client's SFTP server, and an alert email (SES; on Floci it is accepted but not delivered).
 
 Use the AWS CLI against Floci to look around, e.g.
 `aws --endpoint-url http://localhost:4566 sqs list-queues`. To start clean: `pnpm local:down`,
@@ -69,8 +83,10 @@ pnpm test
 ```
 
 Unit and golden-file tests run anywhere. The database tests run the real migrations and SQL
-on PostgreSQL in-process (PGlite), so no Docker is needed for them. CI also brings up the
-Floci stack and runs the bootstrap.
+on PostgreSQL in-process (PGlite), and the SFTP tests run against an in-process SFTP server,
+so no Docker is needed for them. CI also builds every image and runs the pickup end to end
+on the Floci stack: bootstrap, drop both sample campaigns, run the Poller and File
+Processor, and wait until both campaigns are RUNNING.
 
 ## Build an image
 
@@ -82,8 +98,8 @@ docker build --build-arg APP=<service-or-tool> -t scm-<name> .
 
 ## Build steps
 
-1. Foundations: shared packages, schema, local stack ← this commit
-2. Pickup: SFTP Poller, File Processor
+1. Foundations: shared packages, schema, local stack ✓
+2. Pickup: SFTP Poller, File Processor ✓
 3. Sending: Campaign Pacer, Sender, Kaleyra clients
 4. DLRs: Receiver, Processor, Callback sender
 5. Reports: Report Builder, summary emails

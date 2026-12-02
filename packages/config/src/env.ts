@@ -29,6 +29,10 @@ const EnvSchema = z
     KALEYRA_BASE_URL: z.string().url().default('https://api.in.kaleyra.io'),
     SFTP_HOST_OVERRIDE: z.string().optional(),
     ALERT_FROM_EMAIL: z.string().default('alerts@local.test'),
+    /** Comma-separated ops addresses copied on every alert. */
+    OPS_ALERT_EMAILS: z.string().default(''),
+    /** Messages a consumer works on at once. */
+    CONSUMER_CONCURRENCY: z.coerce.number().int().positive().default(4),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   })
   .refine((e) => e.PG_URL || e.PG_SECRET_ARN, { message: 'Set PG_URL (local) or PG_SECRET_ARN (AWS)' })

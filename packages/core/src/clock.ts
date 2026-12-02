@@ -80,6 +80,12 @@ export function folderDate(at: DateTime = istNow()): string {
   return at.setZone(IST).toFormat('dd-MM-yyyy');
 }
 
+/** 2026-11-29 → 29-11-2026: the SFTP folder name for a stored day. */
+export function folderDateOfDay(day: string): string {
+  const [y, m, d] = day.split('-');
+  return `${d}-${m}-${y}`;
+}
+
 /** The IST calendar day, e.g. 2026-11-29: the partition key for messages. */
 export function istDay(at: DateTime = istNow()): string {
   return at.setZone(IST).toISODate()!;
