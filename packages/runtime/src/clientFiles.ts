@@ -29,12 +29,21 @@ export function pickupFolder(acct: AccountConfig, folderDate: string): string {
 }
 
 /**
- * Where reports and error files go: <report_client_folder>/<dd-mm-yyyy>. Null until the
- * account's report_client_folder is set; callers then only alert.
+ * Where reports and error files go. On the client's SFTP server reports/ sits beside sms/
+ * and whatsapp/, with the day first and then the client folder:
+ *   sftp_folder /sftpprod.campaigns/sms/acme  →  /sftpprod.campaigns/reports/<dd-mm-yyyy>/acme
+ * The client part is what follows the channel folder in sftp_folder; v2.report_client_folder
+ * overrides it when the two differ.
  */
-export function reportFolder(acct: AccountConfig, folderDate: string): string | null {
-  const base = acct.v2.report_client_folder;
-  return base ? `${base.replace(/\/+$/, '')}/${folderDate}` : null;
+export function reportFolder(acct: AccountConfig, folderDate: string): string {
+  if (!acct.sftp.folder) throw new Error(`Account ${acct.id} has no sftp_folder`);
+  const absolute = acct.sftp.folder.startsWith('/');
+  const parts = acct.sftp.folder.split('/').filter(Boolean);
+  const at = parts.findIndex((p) => ['sms', 'whatsapp'].includes(p.toLowerCase()));
+  const root = at >= 0 ? parts.slice(0, at) : parts.slice(0, -1);
+  const client = acct.v2.report_client_folder ?? (at >= 0 ? parts.slice(at + 1) : parts.slice(-1)).join('/');
+  const path = [...root, 'reports', folderDate, ...client.split('/').filter(Boolean)].join('/');
+  return absolute ? `/${path}` : path;
 }
 
 /** File name patterns for an account (see @scm/csv names). */

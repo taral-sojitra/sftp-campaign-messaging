@@ -244,7 +244,7 @@ describe('file rejections', () => {
     const id = await h.claim(sms, MMSG, 'Language,dlr_url,Templates\nEnglish,http://x,Hi\n');
     await process(id);
     expect(await fileStatus(id)).toEqual({ status: FileStatus.REJECTED, error_code: 2 });
-    expect(h.sftp.files.get(`/reports/acct-sms/02-12-2026/${SMS_KEY}_MMSG_EXP_ERROR.csv`)).toBe(
+    expect(h.sftp.files.get(`/in/reports/02-12-2026/acct-sms/${SMS_KEY}_MMSG_EXP_ERROR.csv`)).toBe(
       'code,reason\nF002,"A required column is missing: template_id, HEADER"\n',
     );
     expect(h.alerter.sent.map((a) => a.key)).toEqual([`F002:acct-sms:${DAY}:${MMSG}`]);
@@ -337,5 +337,50 @@ describe('maintenance', () => {
     at('20:31');
     await maintain(h);
     expect(await fileStatus(second)).toEqual({ status: FileStatus.REJECTED, error_code: 6 });
+  });
+});
+
+describe('MDN column limits', () => {
+  it('takes a 134-column WhatsApp MDN: 130 body variables in header order', async () => {
+    const names = Array.from({ length: 130 }, (_, i) => `var${i + 1}`);
+    const header = ['MOBILE', 'sftp_msg_id', ...names, 'Cta', 'Image'];
+    const row = (i: number) =>
+      [
+        `91999990${String(i).padStart(4, '0')}`,
+        `66666666-7777-4888-9999-aaaaaaaaaaaa-${String(i).padStart(32, '0')}`,
+      ]
+        .concat(names.map((n) => `${n}-${i}`))
+        .concat(['3ExidbU', 'https://cdn.example.com/images/promo.png'])
+        .join(',');
+    const mdn = [header.join(','), row(1), row(2)].join('\n') + '\n';
+    await process(
+      await h.claim(wa, `${WA_KEY}_MMSG_EXP.csv`, sample('whatsapp', 'MMSG')),
+      await h.claim(wa, `English_${WA_KEY}_MDN_EXP.csv`, mdn),
+    );
+    const lang = await one<{ var_names: string[]; status: number }>(
+      'SELECT var_names, status FROM campaign_languages',
+    );
+    expect(lang.status).toBe(LanguageStatus.SENDING);
+    expect(lang.var_names).toEqual(names);
+    const chunk = await one<{ id: number }>('SELECT id FROM chunks');
+    const m = await one<{ payload: Buffer }>('SELECT payload FROM messages WHERE n = 1');
+    const { keys } = await h.keyring.forWrite('org-1', DAY);
+    const vars = decodeVars(decrypt(keys, formatRef({ day: DAY, chunkId: chunk.id, n: 1 }), m.payload));
+    expect(vars.vars).toHaveLength(130);
+    expect(vars.vars[129]).toBe('var130-2');
+    expect(vars.cta).toBeUndefined(); // same as the MMSG
+  });
+
+  it('rejects an SMS MDN with more than 12 columns (F009)', async () => {
+    const header = [
+      'sftp_msg_id',
+      'placeholder1',
+      'form_url_tiny',
+      'MOBILE',
+      ...Array.from({ length: 9 }, (_, i) => `x${i}`),
+    ];
+    const mdn = await h.claim(sms, MDN, `${header.join(',')}\n${header.map(() => 'v').join(',')}\n`);
+    await process(await h.claim(sms, MMSG, sample('sms', 'MMSG')), mdn);
+    expect(await fileStatus(mdn)).toEqual({ status: FileStatus.REJECTED, error_code: 9 });
   });
 });

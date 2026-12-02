@@ -167,3 +167,18 @@ describe('data keys', () => {
     expect(Buffer.from((await store.get('org-1:20261202'))!).toString()).toBe('a');
   });
 });
+
+describe('error catalog', () => {
+  it('stores each (channel, code, description) once and caches its id', async () => {
+    const { ErrorCatalog } = await import('../src/index');
+    const a = new ErrorCatalog(db);
+    const b = new ErrorCatalog(db);
+    const id = await a.id(1, 'E413', 'Invalid number');
+    expect(await b.id(1, 'E413', 'Invalid number')).toBe(id);
+    expect(await a.id(1, null, 'Message successfully delivered to the user.')).not.toBe(id);
+    expect(await b.id(1, null, 'Message successfully delivered to the user.')).toBe(
+      await a.id(1, null, 'Message successfully delivered to the user.'),
+    );
+    expect(await a.id(2, 'E413', 'Invalid number')).not.toBe(id);
+  });
+});

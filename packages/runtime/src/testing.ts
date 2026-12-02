@@ -41,6 +41,9 @@ export class MemoryQueue implements QueueSender {
   async send(queue: string, body: unknown) {
     this.sent.push({ queue, body: JSON.parse(JSON.stringify(body)) });
   }
+  async sendBatch(queue: string, bodies: unknown[]) {
+    for (const b of bodies) await this.send(queue, b);
+  }
   /** Removes and returns the bodies sent to one queue. */
   take<T>(queue: string): T[] {
     const out = this.sent.filter((m) => m.queue === queue).map((m) => m.body as T);
@@ -82,7 +85,6 @@ export function testAccount(
         pickup_owner: 'v2',
         tps: 20,
         sftp_key_secret_arn: 'test/sftp-key',
-        report_client_folder: `/reports/${id}`,
         ...v2,
       },
     },

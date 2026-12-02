@@ -191,7 +191,7 @@ describe('SFTP Poller', () => {
 
     expect(alerter.sent.map((a) => a.key)).toEqual([`F007:acct-sms:2026-12-02:${MMSG}`]);
     expect(alerter.sent[0]!.to).toEqual(['ops@client.test']);
-    const errorFile = join(root, 'reports/acct-sms', DAY_FOLDER, `${KEY}_MMSG_EXP_ERROR.csv`);
+    const errorFile = join(root, 'in/reports', DAY_FOLDER, 'acct-sms', `${KEY}_MMSG_EXP_ERROR.csv`);
     expect(readFileSync(errorFile, 'utf8')).toBe(
       'code,reason\nF007,"Landed after 8:30 PM, so it was never picked up"\n',
     );

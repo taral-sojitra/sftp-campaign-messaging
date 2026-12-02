@@ -151,6 +151,9 @@ async function split(
   const stream = await d.objects.getStream(rawFileKey(file.account_id, file.day, file.sha256, file.name));
   for await (const ev of readMdn(stream)) {
     if (ev.type === 'header') {
+      const max = d.settings().mdnMaxColumns[channel === 'SMS' ? 'sms' : 'whatsapp'];
+      if (ev.columns.length > max)
+        throw new FileRejection('F009', `${ev.columns.length} columns, limit ${max}`);
       cols = resolveMdnColumns(ev.columns, channel, lang.template);
       ctx = {
         channel,

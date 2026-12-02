@@ -45,10 +45,10 @@ describe('account config', () => {
     expect(acct.v2.file_suffix).toBe('_EXP');
   });
 
-  it('defaults WhatsApp to 80 msg/s and requires tps for SMS', () => {
+  it('defaults WhatsApp to 80 msg/s and SMS to 100 msg/s', () => {
     expect(accountTps(toAccountConfig(doc))).toBe(80);
     const sms = toAccountConfig({ _id: 'sms-1', custom_fields: { channel: 'sms' } });
-    expect(() => accountTps(sms)).toThrow(/tps/);
+    expect(accountTps(sms)).toBe(100);
   });
 
   it('parses schedule_frequency', () => {

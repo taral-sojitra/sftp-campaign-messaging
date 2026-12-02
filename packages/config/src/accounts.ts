@@ -21,6 +21,8 @@ const V2Schema = z.object({
       api_key_secret_arn: z.string(),
       callback_profile_id: z.string().optional(),
       whatsapp_number: z.string().optional(),
+      /** Kaleyra SMS type: MKT (promotional) unless the account sends transactional. */
+      sms_type: z.string().default('MKT'),
     })
     .optional(),
   language_codes: z.record(z.string()).default({ English: 'en', Hindi: 'hi' }),
@@ -126,11 +128,12 @@ export function toAccountConfig(doc: Document): AccountConfig {
   };
 }
 
-/** Account send rate: the configured tps, or Meta's default 80 msg/s for WhatsApp. */
+/** Send rates when custom_fields.v2.tps isn't set: Kaleyra SMS 100/s, Meta's WhatsApp default 80/s. */
+export const DEFAULT_TPS = { SMS: 100, WhatsApp: 80 } as const;
+
+/** Account send rate: the configured tps, or the channel default. */
 export function accountTps(account: AccountConfig): number {
-  if (account.v2.tps) return account.v2.tps;
-  if (account.channel === 'WhatsApp') return 80;
-  throw new Error(`Account ${account.id} has no tps configured (required for SMS)`);
+  return account.v2.tps ?? DEFAULT_TPS[account.channel];
 }
 
 /** Read-only account config with a 60 s cache. */

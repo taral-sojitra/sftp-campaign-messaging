@@ -8,6 +8,7 @@ export const REJECTIONS = {
   F006: 'The MDN language had no MMSG row by 8:30 PM',
   F007: 'Landed after 8:30 PM, so it was never picked up',
   F008: 'Last line has no line ending, so the upload may be partial',
+  F009: 'More columns than the channel allows (SMS 12, WhatsApp 134)',
   R001: "MOBILE isn't 91 followed by 10 digits starting with 6-9",
   R002: 'sftp_msg_id is missing',
   R003: 'sftp_msg_id was already used today',

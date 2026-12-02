@@ -23,6 +23,10 @@ export const SettingsSchema = z.object({
     .object({ secondsOfTraffic: z.number().positive(), min: z.number().int(), max: z.number().int() })
     .default({ secondsOfTraffic: 30, min: 50, max: 500 }),
   retentionMonths: z.number().int().positive().default(6),
+  /** Most columns an MDN may have; more is rejected as F009. */
+  mdnMaxColumns: z
+    .object({ sms: z.number().int().positive(), whatsapp: z.number().int().positive() })
+    .default({ sms: 12, whatsapp: 134 }),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

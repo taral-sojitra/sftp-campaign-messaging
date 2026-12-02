@@ -20,7 +20,7 @@ jobs:
       # Unit and golden-file tests; SQL runs on real PostgreSQL in-process (PGlite).
       - run: pnpm test
       - name: Bundle every service and tool
-        run: for app in db-migrate sftp-poller file-processor; do node scripts/build-app.mjs $app; done
+        run: for app in db-migrate sftp-poller file-processor campaign-pacer sender; do node scripts/build-app.mjs $app; done
 
   docker:
     # The images ECS will run: one Dockerfile, one APP per image.
@@ -28,15 +28,15 @@ jobs:
     needs: test
     strategy:
       matrix:
-        app: [db-migrate, sftp-poller, file-processor]
+        app: [db-migrate, sftp-poller, file-processor, campaign-pacer, sender]
     steps:
       - uses: actions/checkout@v4
       - run: docker build --build-arg APP=${{ matrix.app }} -t scm-${{ matrix.app }} .
 
   local-stack:
-    # End to end on the Floci stack: bootstrap, drop the sample campaigns on SFTP, run the
-    # Poller and File Processor, and wait until both campaigns are RUNNING. A broken compose
-    # file, migration, bootstrap or service fails here, before anything reaches AWS.
+    # End to end on the Floci stack: bootstrap, drop the sample campaigns on SFTP, run every
+    # service, and wait until both campaigns are sent (DONE) through the Kaleyra mock. A
+    # broken compose file, migration, bootstrap or service fails here, before AWS.
     runs-on: ubuntu-latest
     needs: test
     steps:
@@ -62,17 +62,26 @@ jobs:
           echo "CLOCK_NOW=$(TZ=Asia/Kolkata date +%Y-%m-%d)T10:00:00+05:30" >> .env.local
           echo "LOG_LEVEL=info" >> .env.local
       - run: pnpm local:bootstrap
-      - name: Start the Poller and File Processor
+      - name: Start the services
         run: |
           pnpm dev:poller > poller.log 2>&1 &
           pnpm dev:processor > processor.log 2>&1 &
+          pnpm dev:pacer > pacer.log 2>&1 &
+          pnpm dev:sender > sender.log 2>&1 &
       - run: pnpm local:drop --channel sms && pnpm local:drop --channel whatsapp
-      - name: Wait for both campaigns to be RUNNING
-        run: pnpm local:check --expect 2 --wait 420
+      - name: Wait for both campaigns to be sent (DONE)
+        run: pnpm local:check --expect 2 --status DONE --wait 420
       - name: Files were renamed to .end on the SFTP server
         run: test "$(find infra/local/sftp/data -name '*.csv.end' | wc -l)" -eq 4
+      - name: Kaleyra mock got 3 SMS and 2 WhatsApp requests
+        run: |
+          count() { curl -s -X POST localhost:8081/__admin/requests/count -d "{\"method\":\"POST\",\"urlPathPattern\":\"$1\"}" | jq .count; }
+          test "$(count '/v1/[^/]+/messages')" -eq 3
+          test "$(count '/v2/[^/]+/whatsapp/[^/]+/messages')" -eq 2
       - if: always()
         run: |
           echo '--- poller'; tail -n 100 poller.log || true
           echo '--- processor'; tail -n 100 processor.log || true
+          echo '--- pacer'; tail -n 100 pacer.log || true
+          echo '--- sender'; tail -n 100 sender.log || true
           docker compose -f infra/local/docker-compose.yml logs --tail=50

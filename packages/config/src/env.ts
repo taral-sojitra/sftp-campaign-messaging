@@ -33,6 +33,8 @@ const EnvSchema = z
     OPS_ALERT_EMAILS: z.string().default(''),
     /** Messages a consumer works on at once. */
     CONSUMER_CONCURRENCY: z.coerce.number().int().positive().default(4),
+    /** Chunks a Sender task sends at once, per channel queue (10 calls in flight each). */
+    SENDER_CHUNKS: z.coerce.number().int().positive().default(5),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   })
   .refine((e) => e.PG_URL || e.PG_SECRET_ARN, { message: 'Set PG_URL (local) or PG_SECRET_ARN (AWS)' })
