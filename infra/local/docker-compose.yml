@@ -1,0 +1,61 @@
+# Local stack: Floci stands in for AWS on :4566; the rest are plain containers.
+# The service code is the same as in AWS; only the endpoints in .env.local change.
+name: sftp-campaign
+
+services:
+  floci:
+    # S3, SQS (+DLQs), KMS, Secrets Manager, SSM Parameter Store, SES v2, EventBridge Scheduler.
+    # Pin a release tag (FLOCI_TAG) once the team picks one; latest can change under you.
+    image: floci/floci:${FLOCI_TAG:-latest}
+    ports: ["4566:4566"]
+    environment:
+      FLOCI_STORAGE_MODE: hybrid
+    volumes:
+      - ./data/floci:/app/data
+
+  postgres:
+    # Same major version as RDS. Floci can also run RDS PostgreSQL, but a plain container
+    # starts faster and needs no Docker socket.
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: sftp_campaign
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sftp_campaign"]
+      interval: 2s
+      retries: 30
+
+  mongo:
+    # Stands in for the portal's DocumentDB (account config only, read-only for this system).
+    image: mongo:5.0
+    ports: ["27017:27017"]
+
+  valkey:
+    image: valkey/valkey:8
+    command: ["valkey-server", "--maxmemory-policy", "noeviction"]
+    ports: ["6379:6379"]
+
+  sftp:
+    # The client's SFTP server: /sftpprod.campaigns/<channel>/<account>/<dd-mm-yyyy>/
+    # Run `pnpm local:keys` first to create the key pair it trusts.
+    image: atmoz/sftp
+    command: client::1001
+    ports: ["2222:22"]
+    volumes:
+      - ./sftp/client_key.pub:/home/client/.ssh/keys/client_key.pub:ro
+      - ./sftp/data:/home/client/sftpprod.campaigns
+
+  kaleyra-mock:
+    # Kaleyra SMS v1 and WhatsApp v2 send APIs. `pnpm local:dlr` posts DLRs back.
+    image: wiremock/wiremock:3.9.1
+    ports: ["8081:8080"]
+    volumes:
+      - ./mocks/kaleyra:/home/wiremock
+
+  webhook-mock:
+    # The client's dlr_url. Records every callback so tests can check them.
+    image: wiremock/wiremock:3.9.1
+    ports: ["8082:8080"]
+    volumes:
+      - ./mocks/webhook:/home/wiremock

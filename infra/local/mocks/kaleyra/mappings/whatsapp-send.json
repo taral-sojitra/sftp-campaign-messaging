@@ -1,0 +1,18 @@
+{
+  "name": "Kaleyra WhatsApp v2 template send (accepted)",
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/v2/[^/]+/whatsapp/[^/]+/messages"
+  },
+  "response": {
+    "status": 202,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": {
+      "code": "WA202",
+      "message": "Request Accepted",
+      "data": { "message_id": "A{{randomValue length=19 type='ALPHANUMERIC' uppercase=true}}" },
+      "error": {}
+    },
+    "transformers": ["response-template"]
+  }
+}

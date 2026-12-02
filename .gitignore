@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.local
+.DS_Store
+
+# local stack state
+infra/local/data/
+infra/local/sftp/data/
+infra/local/sftp/client_key
+infra/local/sftp/client_key.pub

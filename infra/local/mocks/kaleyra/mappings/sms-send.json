@@ -1,0 +1,20 @@
+{
+  "name": "Kaleyra SMS v1 send (accepted)",
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/v1/[^/]+/messages"
+  },
+  "response": {
+    "status": 202,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": {
+      "id": "{{randomValue type='UUID'}}",
+      "type": "MKT",
+      "source": "API",
+      "totalCount": 1,
+      "data": [{ "message_id": "{{randomValue type='UUID'}}:1", "recipient": "91XXXXXXXXXX" }],
+      "error": {}
+    },
+    "transformers": ["response-template"]
+  }
+}

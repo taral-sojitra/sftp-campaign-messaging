@@ -1,0 +1,9 @@
+{
+  "name": "Client dlr_url: accept every callback",
+  "request": { "method": "POST", "urlPattern": "/.*" },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "status": "ok" }
+  }
+}

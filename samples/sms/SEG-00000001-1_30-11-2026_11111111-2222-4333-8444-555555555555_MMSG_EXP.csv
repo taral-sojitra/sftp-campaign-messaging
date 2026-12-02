@@ -1,0 +1,2 @@
+Language,dlr_url,template_id,PE_ID,HEADER,Telemarketer_id,Templates
+English,http://localhost:8082/reporting/v2/sms/sftp/delivery-status,1007000000000000001,1601000000000000001,ACMEIN,1602000000000000001,Dear #placeholder1#, We would love to hear your valuable feedback about your recent booking experience at Acme Motors. #form_url_tiny#

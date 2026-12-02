@@ -1,0 +1,9 @@
+.git
+node_modules
+**/node_modules
+dist
+coverage
+infra/local/data
+infra/local/sftp
+.env
+.env.local
