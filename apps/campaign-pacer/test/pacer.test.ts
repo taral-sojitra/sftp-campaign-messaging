@@ -69,7 +69,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await db.exec(
-    'TRUNCATE campaigns, campaign_languages, chunks, messages, error_catalog RESTART IDENTITY CASCADE',
+    'TRUNCATE campaigns, campaign_languages, chunks, messages, error_catalog, audit_log RESTART IDENTITY CASCADE',
   );
   await (redis as unknown as { flushall(): Promise<void> }).flushall();
   queue = new MemoryQueue();
@@ -104,15 +104,30 @@ describe('dispatch', () => {
     expect(await pacer().dispatch()).toBe(6);
   });
 
-  it('skips paused accounts, stopped campaigns and chunks of other days', async () => {
+  it('skips paused accounts and stopped campaigns', async () => {
     await seed('acct-sms', 3, 3);
     await redis.set('paused:account:acct-sms', 'E110');
     expect(await pacer().dispatch()).toBe(0);
     await redis.del('paused:account:acct-sms');
-
     await db.query('UPDATE campaigns SET status = $1', [CampaignStatus.STOPPED]);
-    await seed('acct-sms', 3, 3, '2026-12-01');
     expect(await pacer().dispatch()).toBe(0);
+  });
+
+  it("sends an earlier day's campaign a client resumed today; closes one nobody resumed", async () => {
+    const resumed = await seed('acct-sms', 3, 3, '2026-12-01');
+    const left = await seed('acct-sms', 3, 3, '2026-12-01');
+    await db.query(
+      `INSERT INTO audit_log (campaign_id, user_id, action, at) VALUES ($1, 'acct-sms', 2, $2)`,
+      [
+        resumed.campaignId,
+        new Date('2026-12-02T04:00:00Z'), // 9:30 AM IST
+      ],
+    );
+    at('09:31:00');
+    await pacer().tick();
+    expect(await status(left.campaignId)).toBe(CampaignStatus.STOPPED);
+    expect(await status(resumed.campaignId)).toBe(CampaignStatus.RUNNING);
+    expect(queue.take<{ chunk_id: number }>('send-sms').map((m) => m.chunk_id)).toEqual(resumed.chunkIds);
   });
 
   it('does nothing before 9 AM', async () => {

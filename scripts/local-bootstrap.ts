@@ -2,6 +2,7 @@
  * pnpm local:bootstrap: creates everything the services expect on the local stack, with the
  * same AWS SDK and @scm packages as production. Safe to run again: "already exists" is fine.
  */
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CreateBucketCommand } from '@aws-sdk/client-s3';
@@ -9,6 +10,7 @@ import { CreateAliasCommand, CreateKeyCommand, ListAliasesCommand } from '@aws-s
 import { CreateSecretCommand, PutSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 import { CreateEmailIdentityCommand } from '@aws-sdk/client-sesv2';
 import { PutParameterCommand } from '@aws-sdk/client-ssm';
+import bcrypt from 'bcryptjs';
 import { MongoClient } from 'mongodb';
 import {
   AwsClients,
@@ -24,7 +26,7 @@ import {
 import { istDay } from '@scm/core';
 import { createPool, ensurePartitions, fromPg, migrate } from '@scm/db';
 import { ensureQueue } from '@scm/runtime';
-import { LOCAL_ACCOUNTS } from './local-accounts';
+import { LOCAL_ACCOUNTS, LOCAL_PASSWORD } from './local-accounts';
 
 const env = loadEnv();
 if (!env.AWS_ENDPOINT_URL)
@@ -90,6 +92,7 @@ const keyFile = join(import.meta.dirname, '../infra/local/sftp/client_key');
 await secret('scm/local/kaleyra-api-key', 'local-kaleyra-key');
 await secret('scm/local/callback-token', 'local-callback-token');
 await secret('scm/local/dlr-callback-key', 'local-dlr-key');
+await secret('scm/local/api-session-key', randomBytes(32).toString('base64url'));
 await secret(
   'scm/local/sftp-key',
   existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : 'run pnpm local:keys first',
@@ -127,7 +130,13 @@ const mongo = new MongoClient(await configDbUri(env, secrets));
 await mongo.connect();
 try {
   const users = mongo.db(env.CONFIG_DB_NAME).collection<{ _id: string }>('user');
-  for (const acct of LOCAL_ACCOUNTS) await users.replaceOne({ _id: acct._id }, acct, { upsert: true });
+  const password = await bcrypt.hash(LOCAL_PASSWORD, 10);
+  for (const acct of LOCAL_ACCOUNTS) {
+    await users.replaceOne({ _id: acct._id }, { ...acct, password }, { upsert: true });
+  }
+  step(
+    `  campaign UI sign-in: ${LOCAL_ACCOUNTS.map((a) => a.email).join(' or ')}, password ${LOCAL_PASSWORD}`,
+  );
 } finally {
   await mongo.close();
 }

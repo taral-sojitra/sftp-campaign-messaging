@@ -20,7 +20,7 @@ jobs:
       # Unit and golden-file tests; SQL runs on real PostgreSQL in-process (PGlite).
       - run: pnpm test
       - name: Bundle every service and tool
-        run: for app in db-migrate sftp-poller file-processor campaign-pacer sender dlr-receiver dlr-processor callback-sender report-builder; do node scripts/build-app.mjs $app; done
+        run: for app in db-migrate sftp-poller file-processor campaign-pacer sender dlr-receiver dlr-processor callback-sender report-builder campaign-api; do node scripts/build-app.mjs $app; done
 
   docker:
     # The images ECS will run: one Dockerfile, one APP per image.
@@ -28,7 +28,19 @@ jobs:
     needs: test
     strategy:
       matrix:
-        app: [db-migrate, sftp-poller, file-processor, campaign-pacer, sender, dlr-receiver, dlr-processor, callback-sender, report-builder]
+        app:
+          [
+            db-migrate,
+            sftp-poller,
+            file-processor,
+            campaign-pacer,
+            sender,
+            dlr-receiver,
+            dlr-processor,
+            callback-sender,
+            report-builder,
+            campaign-api,
+          ]
     steps:
       - uses: actions/checkout@v4
       - run: docker build --build-arg APP=${{ matrix.app }} -t scm-${{ matrix.app }} .
@@ -73,6 +85,7 @@ jobs:
           pnpm dev:dlr > dlr.log 2>&1 &
           pnpm dev:callbacks > callbacks.log 2>&1 &
           pnpm dev:reports > reports.log 2>&1 &
+          pnpm dev:api > api.log 2>&1 &
       - run: pnpm local:drop --channel sms && pnpm local:drop --channel whatsapp
       - name: Wait for both campaigns to be sent (DONE) and all 5 messages DELIVERED
         run: pnpm local:check --expect 2 --status DONE --delivered 5 --wait 480
@@ -93,6 +106,24 @@ jobs:
           done
           curl -s localhost:8082/__admin/requests | jq '.requests[0].request.body' || true
           test "$n" -eq 5
+      - name: Campaign API signs in a portal user, shows only their campaign, and serves the UI
+        run: |
+          for i in $(seq 1 60); do curl -sf localhost:8092/healthz >/dev/null && break; sleep 2; done
+          curl -sf -c jar -H 'content-type: application/json' \
+            -d '{"email":"sms@local.test","password":"local-password"}' localhost:8092/v1/auth/login | jq -c .
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8092/v1/campaigns)" -eq 401
+          list=$(curl -sf -b jar localhost:8092/v1/campaigns)
+          echo "$list" | jq -c '.items[] | {id, channel, status, counts}'
+          test "$(echo "$list" | jq '.items | length')" -eq 1
+          test "$(echo "$list" | jq -r '.items[0].channel + " " + .items[0].status')" = "SMS DONE"
+          test "$(echo "$list" | jq '.items[0].counts | .delivered + .read')" -eq 3
+          id=$(echo "$list" | jq '.items[0].id')
+          curl -sf -b jar localhost:8092/v1/campaigns/$id | jq -c '{files: [.files[] | .type + " " + .status], rejections}'
+          stop=$(curl -s -o /dev/null -w '%{http_code}' -b jar -X POST -H 'content-type: application/json' -d '{}' \
+            localhost:8092/v1/campaigns/$id/stop)
+          test "$stop" -eq 409
+          curl -sf localhost:8092/ | grep -q '<div id="root">'
+          curl -sf -o /dev/null localhost:8092/app.js
       - name: Reports land in the client's reports folder in today's format
         run: |
           pnpm ops:report --day today
@@ -114,5 +145,5 @@ jobs:
           echo '--- processor'; tail -n 100 processor.log || true
           echo '--- pacer'; tail -n 100 pacer.log || true
           echo '--- sender'; tail -n 100 sender.log || true
-          for f in receiver dlr callbacks reports; do echo "--- $f"; tail -n 60 $f.log || true; done
+          for f in receiver dlr callbacks reports api; do echo "--- $f"; tail -n 60 $f.log || true; done
           docker compose -f infra/local/docker-compose.yml logs --tail=50

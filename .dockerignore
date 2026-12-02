@@ -7,3 +7,4 @@ infra/local/data
 infra/local/sftp
 .env
 .env.local
+**/ui-dist

@@ -73,6 +73,8 @@ export function testAccount(
   return toAccountConfig({
     _id: id,
     org_id: 'org-1',
+    status: true,
+    email: `${id}@client.test`,
     custom_fields: {
       channel,
       sftp_ip: '127.0.0.1',

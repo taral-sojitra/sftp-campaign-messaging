@@ -136,6 +136,16 @@ describe('pairing and split', () => {
     expect((await all('SELECT 1 FROM messages')).length).toBe(3);
   });
 
+  it('splits a language of a campaign the client rejected while it waited: its chunks are REJECTED', async () => {
+    await process(await h.claim(sms, MMSG, sample('sms', 'MMSG')));
+    await h.db.query('UPDATE campaigns SET status = $1', [CampaignStatus.REJECTED]);
+    await process(await h.claim(sms, MDN, sample('sms', 'MDN')));
+    expect(await one('SELECT status FROM campaigns')).toEqual({ status: CampaignStatus.REJECTED });
+    const chunks = await all<{ status: number }>('SELECT status FROM chunks');
+    expect(chunks.length).toBeGreaterThan(0);
+    expect(chunks.every((c) => c.status === ChunkStatus.REJECTED)).toBe(true);
+  });
+
   it('handles WhatsApp: language code, and Cta stored only where it differs from the MMSG', async () => {
     await process(
       await h.claim(wa, `${WA_KEY}_MMSG_EXP.csv`, sample('whatsapp', 'MMSG')),

@@ -370,6 +370,22 @@ async function finish(
        WHERE id = $1`,
       [lang.campaign_id, CampaignStatus.WAITING, CampaignStatus.RUNNING, finishAt.toJSDate()],
     );
+    // A client stopped or rejected the campaign before this language was split: its new
+    // chunks follow the campaign, so they report as STOP or REJECTED, not QUEUED.
+    await tx.query(
+      `UPDATE chunks k SET status = CASE c.status WHEN $3 THEN $4::smallint ELSE $5::smallint END
+       FROM campaigns c
+       WHERE k.campaign_lang_id = $1 AND k.status = $6 AND c.id = $2 AND c.status IN ($3, $7)`,
+      [
+        lang.id,
+        lang.campaign_id,
+        CampaignStatus.STOPPED,
+        ChunkStatus.STOPPED,
+        ChunkStatus.REJECTED,
+        ChunkStatus.PENDING,
+        CampaignStatus.REJECTED,
+      ],
+    );
     await settleCampaign(tx, lang.campaign_id);
   });
 

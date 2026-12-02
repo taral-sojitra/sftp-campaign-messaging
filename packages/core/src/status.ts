@@ -43,6 +43,10 @@ export const CampaignStatus = {
 } as const;
 export type CampaignStatusCode = (typeof CampaignStatus)[keyof typeof CampaignStatus];
 
+/** audit_log.action: what a client did to a campaign. */
+export const AuditAction = { STOP: 1, RESUME: 2, REJECT: 3 } as const;
+export type AuditActionCode = (typeof AuditAction)[keyof typeof AuditAction];
+
 export const LanguageStatus = { WAITING_MMSG: 0, WAITING_MDN: 1, READY: 2, SENDING: 3, REJECTED: 4 } as const;
 export const FileStatus = { CLAIMED: 0, ACCEPTED: 1, REJECTED: 2 } as const;
 export const FileType = { MMSG: 1, MDN: 2 } as const;

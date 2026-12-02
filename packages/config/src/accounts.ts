@@ -64,6 +64,10 @@ export type AccountV2 = z.infer<typeof V2Schema>;
 export interface AccountConfig {
   id: string;
   orgId: string;
+  /** The portal user's status: an inactive user can't sign in to the campaign UI. */
+  active: boolean;
+  /** Display name for the UI: first and last name, else the email. */
+  name: string;
   channel: 'SMS' | 'WhatsApp';
   sftp: {
     host?: string;
@@ -100,9 +104,12 @@ export function toAccountConfig(doc: Document): AccountConfig {
   const cf = CustomFieldsSchema.parse(doc.custom_fields ?? {});
   // The org reference's field name isn't confirmed; these are the likely spellings.
   const orgId = String(doc.org_id ?? doc.orgId ?? doc.org ?? doc._id);
+  const name = [doc.firstName, doc.lastName].filter((v) => typeof v === 'string' && v.trim()).join(' ');
   return {
     id: String(doc._id),
     orgId,
+    active: isActive(doc.status),
+    name: name || String(doc.email ?? doc._id),
     channel: cf.channel === 'whatsapp' ? 'WhatsApp' : 'SMS',
     sftp: {
       host: cf.sftp_ip,
@@ -126,6 +133,22 @@ export function toAccountConfig(doc: Document): AccountConfig {
       .filter(Boolean),
     v2: cf.v2,
   };
+}
+
+/** The portal marks an active user with status true; 1 and "active" are accepted too. */
+export function isActive(status: unknown): boolean {
+  return status === true || status === 1 || status === 'active';
+}
+
+/** What signing in needs from a portal user document. */
+export interface LoginRecord {
+  id: string;
+  email: string;
+  /** bcrypt hash ($2a$, $2b$ or $2y$), or null if the document has none. */
+  passwordHash: string | null;
+  active: boolean;
+  /** The portal's count of failed logins since the last good one. */
+  badLogins: number;
 }
 
 /** Send rates when custom_fields.v2.tps isn't set: Kaleyra SMS 100/s, Meta's WhatsApp default 80/s. */
@@ -166,6 +189,23 @@ export class AccountStore {
     const value = toAccountConfig(doc);
     this.cache.set(id, { value, until: Date.now() + this.ttlMs });
     return value;
+  }
+
+  /** The portal user with this email, for signing in. Matches the email as given or lower-cased. */
+  async findLogin(email: string): Promise<LoginRecord | null> {
+    const e = email.trim();
+    const doc = await this.users.findOne(
+      { email: { $in: [...new Set([e, e.toLowerCase()])] } },
+      { projection: { email: 1, password: 1, status: 1, badLoginCount: 1 } },
+    );
+    if (!doc) return null;
+    return {
+      id: String(doc._id),
+      email: String(doc.email),
+      passwordHash: typeof doc.password === 'string' ? doc.password : null,
+      active: isActive(doc.status),
+      badLogins: Number(doc.badLoginCount ?? 0) || 0,
+    };
   }
 
   /** Accounts the new system picks up for (pickup_owner = v2). */

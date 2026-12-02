@@ -29,6 +29,7 @@ promoted to real AWS with no code changes: only environment settings differ.
 | `apps/dlr-processor` | Applies DLRs by the transition table, 10 per statement, and queues each status once for the client |
 | `apps/callback-sender` | One queue per account to the client's `dlr_url`, with today's payload, retries and a circuit breaker |
 | `apps/report-builder` | Campaign report in today's format to the client's reports folder (and S3), summary email with CSV |
+| `apps/campaign-api` | Sign-in with the portal email and password, campaigns by day with live counts, Stop, Resume and Reject, and the browser UI (`ui/`, React) it serves |
 | `scripts/` | Local bootstrap, sample drops, `db-migrate`, the esbuild bundler |
 | `infra/local` | Docker Compose stack: Floci, PostgreSQL, MongoDB, Valkey, SFTP, Kaleyra and webhook mocks |
 | `samples/` | Anonymized SMS and WhatsApp files used by tests and local runs |
@@ -43,7 +44,7 @@ pnpm local:keys            # SSH key pair for the local SFTP server
 pnpm local:up              # Floci + PostgreSQL + MongoDB + Valkey + SFTP + mocks
 cp .env.local.example .env.local
 pnpm local:bootstrap       # bucket, queues + DLQs, KMS key, secrets, settings, schema, accounts
-pnpm local:run             # all 8 services in one terminal, output prefixed by name; Ctrl+C stops them
+pnpm local:run             # all 9 services in one terminal, output prefixed by name; Ctrl+C stops them
 pnpm local:drop --channel sms        # puts a sample MMSG + MDN pair in today's SFTP folder
 pnpm local:check           # today's files, campaigns, languages and message statuses
 ```
@@ -55,8 +56,26 @@ http://localhost:8082/__admin/requests. Sending only happens between
 9:00 AM and 8:59:30 PM IST, so outside those hours set `CLOCK_NOW` (below).
 
 Each service can also run alone (`pnpm dev:poller`, `dev:processor`, `dev:pacer`, `dev:sender`,
-`dev:receiver`, `dev:dlr`, `dev:callbacks`, `dev:reports`), e.g. to restart one after a change. The DLR
+`dev:receiver`, `dev:dlr`, `dev:callbacks`, `dev:reports`, `dev:api`), e.g. to restart one after a change. The DLR
 Receiver listens on port 8090, where the Kaleyra mock posts its DLRs.
+
+### Campaign UI
+
+Open http://localhost:8092 and sign in as `sms@local.test` or `whatsapp@local.test`, password
+`local-password` (bootstrap sets these on the local accounts only). You see that account's
+campaigns for a day, with live counts every 5 seconds, and can stop, resume (9 AM to 9 PM)
+or reject a campaign. `pnpm dev:api` rebuilds the UI before it starts; after changing only
+the UI, `pnpm --filter @scm/campaign-api build:ui` and reload the page.
+
+The API, for scripts and tests (`-c`/`-b` keep the session cookie):
+
+```bash
+curl -c jar -H 'content-type: application/json' -d '{"email":"sms@local.test","password":"local-password"}' localhost:8092/v1/auth/login
+curl -b jar 'localhost:8092/v1/campaigns?date=02-12-2026'
+curl -b jar localhost:8092/v1/campaigns/1
+curl -b jar -X POST -H 'content-type: application/json' -d '{}' localhost:8092/v1/campaigns/1/stop
+curl -b jar -X POST -H 'content-type: application/json' -d '{"confirm":true}' localhost:8092/v1/campaigns/1/reject
+```
 
 With the local accounts' 1-minute schedule a dropped pair is picked up after about two
 minutes (two unchanged checks two intervals apart), renamed to `.end`, and split into
@@ -94,7 +113,8 @@ Every ✗ line says what to do.
   55432 (PostgreSQL), 57017 (MongoDB) and 56379 (Valkey); copy `.env.local.example` again
   or fix those three lines.
 - **A port is already in use** when starting the stack: something else holds 4566, 2222,
-  8081 or 8082. Stop it, or change the left-hand port in `infra/local/docker-compose.yml`
+  8081 or 8082 (or 8090 and 8092 for the DLR Receiver and Campaign API: set `DLR_PORT` or
+  `API_PORT` in `.env.local`). Stop it, or change the left-hand port in `infra/local/docker-compose.yml`
   and the matching URL in `.env.local`.
 - **Start from scratch**: `pnpm local:down`, then `pnpm local:up` and `pnpm local:bootstrap`.
 
@@ -131,7 +151,8 @@ on PostgreSQL in-process (PGlite), and the SFTP tests run against an in-process 
 so no Docker is needed for them. CI also builds every image and runs the whole flow on the
 Floci stack: bootstrap, drop both sample campaigns, run every service, and wait until both
 campaigns are DONE, all 5 messages are DELIVERED by the mock's DLRs, the client mock got 5
-callbacks with its X-API-KEY, and both reports are in the reports folder in today's format.
+callbacks with its X-API-KEY, the Campaign API signs in a local user and shows only that
+account's campaign, and both reports are in the reports folder in today's format.
 
 ## Build an image
 
@@ -139,7 +160,8 @@ callbacks with its X-API-KEY, and both reports are in the reports folder in toda
 docker build --build-arg APP=<service-or-tool> -t scm-<name> .
 ```
 
-`scripts/build-app.mjs` bundles the entry point with esbuild into `dist/<name>/main.mjs`.
+`scripts/build-app.mjs` bundles the entry point with esbuild into `dist/<name>/main.mjs`. For
+`campaign-api` it also builds the UI into `dist/campaign-api/ui`, which the image serves.
 
 ## Build steps
 
@@ -148,5 +170,5 @@ docker build --build-arg APP=<service-or-tool> -t scm-<name> .
 3. Sending: Campaign Pacer, Sender, Kaleyra clients ✓
 4. DLRs: Receiver, Processor, Callback sender ✓
 5. Reports: Report Builder, summary emails ✓
-6. Campaign control: API and UI
+6. Campaign control: API and UI ✓
 7. AWS infrastructure (CDK)

@@ -19,7 +19,8 @@
     "mongodb": "^6.12.0",
     "@scm/runtime": "workspace:*",
     "pg": "^8.13.0",
-    "ioredis": "^5.4.0"
+    "ioredis": "^5.4.0",
+    "bcryptjs": "^3.0.2"
   },
   "devDependencies": {
     "@types/pg": "^8.11.0"

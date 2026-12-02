@@ -1,5 +1,6 @@
 import { type AccountConfig, accountTps } from '@scm/config';
 import {
+  AuditAction,
   CampaignStatus,
   ChunkStatus,
   ForwardBit,
@@ -10,11 +11,13 @@ import {
   istNow,
   now,
   windowEnd,
+  windowStart,
 } from '@scm/core';
 import { type Database, ErrorCatalog, markCampaignsDone } from '@scm/db';
 import type { Logger, Metrics } from '@scm/observability';
 import {
   type CallbackEvent,
+  Counters,
   type QueueSender,
   type Redis,
   queueCallbacks,
@@ -38,6 +41,8 @@ const CALLS_PER_CHUNK = 10;
 const CLAIM_DEADLINE_MS = 5 * 60_000;
 const WINDOW_CLOSED = { code: 'K-WINDOW', description: 'Send window closed at 9 PM' };
 
+type OpenCampaign = { id: number; account_id: string; channel: number; day: string };
+
 export const queueForChannel = (channel: number) => (channel === 2 ? 'send-whatsapp' : 'send-sms');
 
 /**
@@ -48,10 +53,13 @@ export const queueForChannel = (channel: number) => (channel === 2 ? 'send-whats
  */
 export class Pacer {
   private last = { states: 0, sweep: 0, close: 0 };
+  private openedDay: string | null = null;
   private readonly catalog: ErrorCatalog;
+  private readonly counters: Counters;
 
   constructor(private readonly d: PacerDeps) {
     this.catalog = new ErrorCatalog(d.db);
+    this.counters = new Counters(d.redis, d.log);
   }
 
   async tick(): Promise<void> {
@@ -72,35 +80,46 @@ export class Pacer {
       }
       return;
     }
+    const today = istDay(at);
+    if (this.openedDay !== today) {
+      await this.closeStale();
+      this.openedDay = today;
+    }
     await this.dispatch();
   }
 
-  /** state:campaign:<id> for every unfinished campaign of today and yesterday. */
+  /**
+   * state:campaign:<id> for every unfinished campaign of today and yesterday, and for any
+   * RUNNING or PAUSED one (an earlier day's campaign a client resumed).
+   */
   async syncStates(): Promise<void> {
     const since = istNow().minus({ days: 1 }).toISODate();
     const { rows } = await this.d.db.query<{ id: number; status: number }>(
-      'SELECT id, status FROM campaigns WHERE day >= $1 AND status IN ($2, $3, $4, $5)',
-      [since, CampaignStatus.WAITING, CampaignStatus.RUNNING, CampaignStatus.STOPPED, CampaignStatus.PAUSED],
+      `SELECT id, status FROM campaigns
+       WHERE (day >= $1 AND status IN ($2, $3)) OR status IN ($4, $5)`,
+      [since, CampaignStatus.WAITING, CampaignStatus.STOPPED, CampaignStatus.RUNNING, CampaignStatus.PAUSED],
     );
     await writeCampaignStates(this.d.redis, rows);
   }
 
-  /** Queues today's PENDING chunks of RUNNING campaigns, up to each account's chunk budget. */
+  /**
+   * Queues PENDING chunks of RUNNING campaigns, up to each account's chunk budget. A
+   * campaign from an earlier day is RUNNING only if a client resumed it today (see
+   * stopStale), so its chunks are sent too.
+   */
   async dispatch(): Promise<number> {
-    const today = istDay();
     const { rows: accounts } = await this.d.db.query<{
       account_id: string;
       in_flight: number;
       pending: number;
     }>(
       `SELECT k.account_id,
-              count(*) FILTER (WHERE k.status IN ($2, $3))::int AS in_flight,
-              count(*) FILTER (WHERE k.status = $4 AND c.status = $5)::int AS pending
+              count(*) FILTER (WHERE k.status IN ($1, $2))::int AS in_flight,
+              count(*) FILTER (WHERE k.status = $3 AND c.status = $4)::int AS pending
        FROM chunks k JOIN campaigns c ON c.id = k.campaign_id
-       WHERE k.status < $6 AND k.day = $1
+       WHERE k.status < $5
        GROUP BY k.account_id`,
       [
-        today,
         ChunkStatus.ENQUEUED,
         ChunkStatus.SENDING,
         ChunkStatus.PENDING,
@@ -125,10 +144,10 @@ export class Pacer {
         `SELECT id FROM (
            SELECT k.id, k.campaign_id,
                   row_number() OVER (PARTITION BY k.campaign_id ORDER BY k.campaign_lang_id, k.seq) AS rn
-           FROM chunks k JOIN campaigns c ON c.id = k.campaign_id AND c.status = $3
-           WHERE k.account_id = $1 AND k.day = $2 AND k.status = $4
-         ) t ORDER BY rn, campaign_id LIMIT $5`,
-        [a.account_id, today, CampaignStatus.RUNNING, ChunkStatus.PENDING, free],
+           FROM chunks k JOIN campaigns c ON c.id = k.campaign_id AND c.status = $2
+           WHERE k.account_id = $1 AND k.status = $3
+         ) t ORDER BY rn, campaign_id LIMIT $4`,
+        [a.account_id, CampaignStatus.RUNNING, ChunkStatus.PENDING, free],
       );
       for (const { id } of next) {
         const claimed = await this.d.db.query(
@@ -192,24 +211,53 @@ export class Pacer {
     const at = istNow();
     const today = istDay(at);
     const afterClose = at >= windowEnd(at);
-    const { rows } = await this.d.db.query<{ id: number; account_id: string; channel: number; day: string }>(
+    const { rows } = await this.d.db.query<OpenCampaign>(
       `SELECT id, account_id, channel, day::text AS day FROM campaigns
        WHERE status IN ($1, $2) AND (day < $3 OR (day = $3 AND $4))`,
       [CampaignStatus.RUNNING, CampaignStatus.PAUSED, today, afterClose],
     );
-    for (const c of rows) {
-      const acct = await this.d.accounts.get(c.account_id);
-      if (acct.v2.window_close_action === 'FAIL') await this.failUnsent(c);
-      else await this.stop(c.id);
-    }
+    for (const c of rows) await this.close(c);
     if (rows.length) this.d.log.info({ campaigns: rows.map((c) => c.id) }, 'send window closed');
     return rows.length;
+  }
+
+  /**
+   * First tick inside the window each day. An earlier day's campaign still RUNNING or
+   * PAUSED here was missed by closeWindow (the Pacer was down at 9 PM), unless a client
+   * resumed it today: the audit log says which. Close the missed ones so they never
+   * restart on their own.
+   */
+  async closeStale(): Promise<number> {
+    const at = istNow();
+    const { rows } = await this.d.db.query<OpenCampaign>(
+      `SELECT c.id, c.account_id, c.channel, c.day::text AS day FROM campaigns c
+       WHERE c.status IN ($1, $2) AND c.day < $3
+         AND NOT EXISTS (
+           SELECT 1 FROM audit_log a WHERE a.campaign_id = c.id AND a.action = $4 AND a.at >= $5)`,
+      [
+        CampaignStatus.RUNNING,
+        CampaignStatus.PAUSED,
+        istDay(at),
+        AuditAction.RESUME,
+        windowStart(at).toJSDate(),
+      ],
+    );
+    for (const c of rows) await this.close(c);
+    if (rows.length) this.d.log.warn({ campaigns: rows.map((c) => c.id) }, 'stale campaigns closed');
+    return rows.length;
+  }
+
+  private async close(c: OpenCampaign) {
+    const acct = await this.d.accounts.get(c.account_id);
+    if (acct.v2.window_close_action === 'FAIL') await this.failUnsent(c);
+    else await this.stop(c.id);
   }
 
   private async stop(campaignId: number) {
     await this.d.db.tx(async (tx) => {
       const { rows } = await tx.query(
-        'UPDATE campaigns SET status = $2 WHERE id = $1 AND status IN ($3, $4) RETURNING id',
+        `UPDATE campaigns SET status = $2, report_dirty = (report_written_at IS NOT NULL)
+         WHERE id = $1 AND status IN ($3, $4) RETURNING id`,
         [campaignId, CampaignStatus.STOPPED, CampaignStatus.RUNNING, CampaignStatus.PAUSED],
       );
       if (!rows.length) return;
@@ -223,19 +271,19 @@ export class Pacer {
   }
 
   /** FAIL: campaign and chunks DONE; unsent rows FAILED with the FAILED bit set, callbacks queued. */
-  private async failUnsent(c: { id: number; account_id: string; channel: number; day: string }) {
+  private async failUnsent(c: OpenCampaign) {
     const err = await this.catalog.id(c.channel, WINDOW_CLOSED.code, WINDOW_CLOSED.description);
     const at = now();
-    const { rows: chunks } = await this.d.db.query<{ id: number; cursor: number }>(
+    const { rows: chunks } = await this.d.db.query<{ id: number; campaign_lang_id: number; cursor: number }>(
       `UPDATE chunks SET status = $2, lease_until = NULL WHERE campaign_id = $1 AND status NOT IN ($2, $3)
-       RETURNING id, cursor`,
+       RETURNING id, campaign_lang_id, cursor`,
       [c.id, ChunkStatus.DONE, ChunkStatus.REJECTED],
     );
     let failed = 0;
     for (const k of chunks) {
       // Rows up to the cursor may already be at Kaleyra: unknown, never failed or resent.
-      await this.d.db.query(
-        'UPDATE messages SET status = $4 WHERE day = $1 AND chunk_id = $2 AND n <= $3 AND status = $5',
+      const unknown = await this.d.db.query(
+        'UPDATE messages SET status = $4 WHERE day = $1 AND chunk_id = $2 AND n <= $3 AND status = $5 RETURNING n',
         [c.day, k.id, k.cursor, MessageStatus.SUBMIT_UNKNOWN, MessageStatus.QUEUED],
       );
       const { rows } = await this.d.db.query<{ n: number }>(
@@ -252,14 +300,18 @@ export class Pacer {
         attempt: 0,
       }));
       await queueCallbacks(this.d.sender, c.account_id, events);
+      await this.counters.add(c.id, k.campaign_lang_id, {
+        queued: -(unknown.rows.length + rows.length),
+        unknown: unknown.rows.length,
+        failed: rows.length,
+      });
       failed += rows.length;
     }
-    await this.d.db.query('UPDATE campaigns SET status = $2 WHERE id = $1 AND status IN ($3, $4)', [
-      c.id,
-      CampaignStatus.DONE,
-      CampaignStatus.RUNNING,
-      CampaignStatus.PAUSED,
-    ]);
+    await this.d.db.query(
+      `UPDATE campaigns SET status = $2, report_dirty = (report_written_at IS NOT NULL)
+       WHERE id = $1 AND status IN ($3, $4)`,
+      [c.id, CampaignStatus.DONE, CampaignStatus.RUNNING, CampaignStatus.PAUSED],
+    );
     await writeCampaignStates(this.d.redis, [{ id: c.id, status: CampaignStatus.DONE }]);
     this.d.log.info({ campaign: c.id, failed }, 'window closed: unsent rows failed');
   }

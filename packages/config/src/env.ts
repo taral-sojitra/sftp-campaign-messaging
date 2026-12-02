@@ -36,6 +36,13 @@ const EnvSchema = z
     /** DLR Receiver: port, and the secret holding the X-Callback-Key set in Kaleyra's callback profiles. */
     DLR_PORT: z.coerce.number().int().positive().default(8080),
     DLR_CALLBACK_KEY_SECRET_ARN: z.string().default('scm/local/dlr-callback-key'),
+    /** Campaign API: port, the secret that signs session cookies, and where the built UI is. */
+    /** Default: 8080 in AWS; 8092 on the local stack (the DLR Receiver has 8090). */
+    API_PORT: z.coerce.number().int().positive().optional(),
+    API_SESSION_KEY_SECRET_ARN: z.string().default('scm/local/api-session-key'),
+    UI_DIR: z.string().optional(),
+    /** A portal user with this many failed logins (badLoginCount) can't sign in. */
+    LOGIN_MAX_BAD: z.coerce.number().int().positive().default(5),
     /** Chunks a Sender task sends at once, per channel queue (10 calls in flight each). */
     SENDER_CHUNKS: z.coerce.number().int().positive().default(5),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),

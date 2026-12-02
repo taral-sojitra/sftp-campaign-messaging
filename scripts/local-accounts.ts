@@ -4,9 +4,18 @@
  */
 export const LOCAL_ORG = 'local-org';
 
+/** Sign-in for the campaign UI on the local stack only; bootstrap stores its bcrypt hash. */
+export const LOCAL_PASSWORD = 'local-password';
+
 export const LOCAL_SMS_ACCOUNT = {
   _id: 'local-sms-1',
   org_id: LOCAL_ORG,
+  email: 'sms@local.test',
+  firstName: 'Local',
+  lastName: 'SMS client',
+  role: 'user',
+  status: true,
+  badLoginCount: 0,
   custom_fields: {
     channel: 'sms',
     sftp_ip: 'localhost',
@@ -39,6 +48,12 @@ export const LOCAL_SMS_ACCOUNT = {
 export const LOCAL_WHATSAPP_ACCOUNT = {
   _id: 'local-wa-1',
   org_id: LOCAL_ORG,
+  email: 'whatsapp@local.test',
+  firstName: 'Local',
+  lastName: 'WhatsApp client',
+  role: 'user',
+  status: true,
+  badLoginCount: 0,
   custom_fields: {
     channel: 'whatsapp',
     sftp_ip: 'localhost',

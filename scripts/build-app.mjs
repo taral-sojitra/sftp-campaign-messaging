@@ -3,6 +3,7 @@
 // Usage: node scripts/build-app.mjs <name>
 import { existsSync } from 'node:fs';
 import { build } from 'esbuild';
+import { buildUi } from './build-ui.mjs';
 
 const name = process.argv[2];
 if (!name) {
@@ -54,3 +55,6 @@ await build({
     ].join(' '),
   },
 });
+
+// A service with a browser UI (apps/<name>/ui) carries it next to main.mjs.
+if (await buildUi(name, `dist/${name}/ui`)) console.log(`UI bundled into dist/${name}/ui`);
