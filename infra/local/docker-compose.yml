@@ -20,7 +20,9 @@ services:
     environment:
       POSTGRES_PASSWORD: local
       POSTGRES_DB: sftp_campaign
-    ports: ["5432:5432"]
+    # Host ports are unusual on purpose: a PostgreSQL, MongoDB or Redis installed on the
+    # laptop itself would otherwise answer on 5432/27017/6379 instead of these containers.
+    ports: ["55432:5432"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d sftp_campaign"]
       interval: 2s
@@ -29,12 +31,12 @@ services:
   mongo:
     # Stands in for the portal's DocumentDB (account config only, read-only for this system).
     image: mongo:5.0
-    ports: ["27017:27017"]
+    ports: ["57017:27017"]
 
   valkey:
     image: valkey/valkey:8
     command: ["valkey-server", "--maxmemory-policy", "noeviction"]
-    ports: ["6379:6379"]
+    ports: ["56379:6379"]
 
   sftp:
     # The client's SFTP server: /sftpprod.campaigns/<channel>/<account>/<dd-mm-yyyy>/

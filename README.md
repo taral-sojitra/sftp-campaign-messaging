@@ -78,6 +78,17 @@ Use the AWS CLI against Floci to look around, e.g.
 `aws --endpoint-url http://localhost:4566 sqs list-queues`. To start clean: `pnpm local:down`,
 then `local:up` and `local:bootstrap` again.
 
+### If something doesn't start
+
+- **`password authentication failed for user "postgres"`**: an older `.env.local` still points
+  at port 5432, where a PostgreSQL installed on the laptop answers. The containers use
+  55432 (PostgreSQL), 57017 (MongoDB) and 56379 (Valkey); copy `.env.local.example` again
+  or fix those three lines.
+- **A port is already in use** when starting the stack: something else holds 4566, 2222,
+  8081 or 8082. Stop it, or change the left-hand port in `infra/local/docker-compose.yml`
+  and the matching URL in `.env.local`.
+- **Start from scratch**: `pnpm local:down`, then `pnpm local:up` and `pnpm local:bootstrap`.
+
 ## From Floci to AWS
 
 The same image runs in both places. Only these settings change:
@@ -86,9 +97,9 @@ The same image runs in both places. Only these settings change:
 | --- | --- | --- |
 | `AWS_ENDPOINT_URL` | `http://localhost:4566` | unset: the SDK talks to AWS |
 | Credentials | `AWS_ACCESS_KEY_ID=test` | ECS task role |
-| PostgreSQL | `PG_URL=postgres://…` | `PG_SECRET_ARN` (RDS-managed secret), TLS verified with the RDS CA bundle baked into the image |
+| PostgreSQL | `PG_URL=postgres://…@127.0.0.1:55432/…` | `PG_SECRET_ARN` (RDS-managed secret), TLS verified with the RDS CA bundle baked into the image |
 | Account config | `CONFIG_DB_URI=mongodb://localhost…` | `CONFIG_DB_SECRET_ARN` (existing DocumentDB, read-only) |
-| Redis | `redis://localhost:6379` | ElastiCache (Valkey) endpoint |
+| Redis | `redis://127.0.0.1:56379` | ElastiCache (Valkey) endpoint |
 | Kaleyra | `KALEYRA_BASE_URL=http://localhost:8081` (mock) | default `https://api.in.kaleyra.io` |
 | `QUEUE_PREFIX` | `local-` | `<env>-` (e.g. `staging-`, `prod-`) |
 
