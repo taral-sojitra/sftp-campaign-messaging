@@ -202,6 +202,42 @@ export class Campaigns {
     };
   }
 
+  /** Why messages failed: Kaleyra's codes and descriptions, most common first. */
+  async failures(accountId: string, id: number) {
+    const c = await this.find(this.db, accountId, id);
+    const { rows } = await this.db.query<{ code: string | null; description: string | null; n: number }>(
+      `SELECT e.code, e.description, count(*)::int AS n
+       FROM chunks k
+       JOIN messages m ON m.day = k.day AND m.chunk_id = k.id
+       LEFT JOIN error_catalog e ON e.id = m.err
+       WHERE k.campaign_id = $1 AND k.day = $2 AND m.status = $3
+       GROUP BY e.code, e.description
+       ORDER BY n DESC, e.code
+       LIMIT 20`,
+      [c.id, c.day, MessageStatus.FAILED],
+    );
+    return {
+      items: rows.map((r) => ({
+        code: r.code ?? 'UNKNOWN',
+        message: r.description ?? 'The carrier gave no reason',
+        messages: r.n,
+      })),
+    };
+  }
+
+  /**
+   * Where the Report Builder stored this campaign's report in S3, and the file name the
+   * client knows it by. 409 until the report is written.
+   */
+  async report(accountId: string, id: number): Promise<{ key: string; fileName: string }> {
+    const c = await this.find(this.db, accountId, id);
+    if (!c.report_written_at) {
+      throw new ApiError(409, 'REPORT_NOT_READY', "The report isn't written yet.");
+    }
+    const fileName = `${c.campaign_key}_Report.csv`;
+    return { key: `reports/${accountId}/${folderDateOfDay(c.day)}/${fileName}`, fileName };
+  }
+
   async history(accountId: string, id: number) {
     await this.find(this.db, accountId, id);
     const { rows } = await this.db.query<{ action: number; user_id: string; at: Date }>(

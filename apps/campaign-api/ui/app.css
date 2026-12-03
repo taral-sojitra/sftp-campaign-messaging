@@ -91,8 +91,27 @@ a {
 }
 
 .who {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
   margin-left: auto;
+}
+
+.who-name {
+  font-weight: 600;
+}
+
+.who-channel {
+  padding: 0 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: var(--step-0);
   color: var(--muted);
+}
+
+.who-email {
+  color: var(--muted);
+  font-size: var(--step-0);
 }
 
 .banner {
@@ -168,6 +187,33 @@ button.quiet:hover {
   text-decoration-color: currentColor;
 }
 
+a.button {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+a.button.outline {
+  border: 1px solid var(--ink);
+}
+
+a.button.outline:hover {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 input {
   font: inherit;
   padding: 0.5rem 0.625rem;
@@ -227,14 +273,71 @@ input {
   color: var(--muted);
 }
 
-/* ---- Day navigation --------------------------------------------------- */
+/* ---- Page head: day navigation and freshness -------------------------- */
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.page-head .back {
+  margin-bottom: 0;
+}
 
 .days {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
-  margin-bottom: 1.75rem;
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--step-0);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--delivered);
+}
+
+.live.failing {
+  color: #9c3412;
+}
+
+.live.failing .live-dot {
+  background: var(--failed);
+}
+
+.live button.quiet {
+  font-size: var(--step-0);
+}
+
+/* The day in one sentence. */
+.summary {
+  margin: 0 0 1.5rem;
+  max-width: 60rem;
+  font-size: var(--step-2);
+  line-height: 1.45;
+}
+
+.summary strong {
+  font-stretch: 90%;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-failed {
+  color: #9c3412;
 }
 
 .days h1 {
@@ -351,6 +454,12 @@ input {
   border-radius: 3px;
 }
 
+.band.mini {
+  height: 0.5rem;
+  min-width: 6rem;
+  margin-top: 0.45rem;
+}
+
 .seg {
   flex-basis: 0;
   min-width: 2px;
@@ -429,6 +538,126 @@ input {
   box-shadow: inset 0 0 0 2px var(--muted);
 }
 
+/* ---- Filters and search ---------------------------------------------- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.chip {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+  font-size: var(--step-0);
+}
+
+.chip:hover {
+  border-color: var(--muted);
+}
+
+.chip .count {
+  margin-left: 0.2rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-stretch: 90%;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+
+.chip[aria-pressed='true'] .count {
+  color: var(--queued);
+}
+
+.chip.warn:not([aria-pressed='true']) {
+  border-color: var(--failed);
+  color: #9c3412;
+}
+
+.search {
+  width: min(18rem, 100%);
+  padding: 0.4rem 0.625rem;
+  font-size: var(--step-0);
+}
+
+/* What a campaign needs looked at. Shape and words carry it; colour only backs them up. */
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--step-0);
+  font-weight: 600;
+  color: #9c3412;
+}
+
+.flag::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-left: 0.3rem solid transparent;
+  border-right: 0.3rem solid transparent;
+  border-bottom: 0.55rem solid var(--failed);
+}
+
+.flag.late,
+.flag.paused {
+  color: #7a5a00;
+}
+
+.flag.late::before,
+.flag.paused::before {
+  border-bottom-color: var(--stopped);
+}
+
+.flag.rejected {
+  color: var(--rejected);
+}
+
+.flag.rejected::before {
+  border-bottom-color: var(--rejected);
+}
+
+.skeleton .row {
+  pointer-events: none;
+}
+
+.bone {
+  display: block;
+  background: var(--queued);
+  border-radius: 3px;
+}
+
+.skeleton .name.bone {
+  width: 12rem;
+  height: 1.25rem;
+}
+
 /* ---- Campaign list ---------------------------------------------------- */
 
 .campaigns {
@@ -438,7 +667,7 @@ input {
   border-top: 1px solid var(--line);
 }
 
-.campaigns li {
+.campaigns > li {
   border-bottom: 1px solid var(--line);
 }
 
@@ -447,8 +676,8 @@ input {
   grid-template-columns: minmax(0, 20rem) minmax(8rem, 1fr) minmax(11rem, auto);
   grid-template-areas:
     'name band figures'
-    'status band timing'
-    'langs band timing';
+    'status band figures'
+    'langs attn timing';
   column-gap: 2rem;
   row-gap: 0.125rem;
   align-items: center;
@@ -505,10 +734,15 @@ input {
   font-size: var(--step-2);
 }
 
-.failed-figure {
+.rate {
   display: block;
-  color: #9c3412;
+  color: var(--muted);
   font-size: var(--step-0);
+}
+
+.attn {
+  grid-area: attn;
+  min-height: 1px;
 }
 
 .timing {
@@ -544,6 +778,18 @@ input {
 
 .campaign-head {
   margin-bottom: 2rem;
+}
+
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1rem;
+}
+
+.title-row .copy {
+  margin-top: 0.5rem;
+  font-size: var(--step-0);
 }
 
 .campaign-head .name {
@@ -587,6 +833,65 @@ input {
   margin-bottom: 0.75rem;
 }
 
+.callouts {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.callout {
+  max-width: 60rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--failed);
+  background: #fbeae3;
+}
+
+.callout.late,
+.callout.paused {
+  border-left-color: var(--stopped);
+  background: #fbf3dc;
+}
+
+.callout.rejected {
+  border-left-color: var(--rejected);
+  background: #f2eaf6;
+}
+
+.headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  margin: 0 0 1rem;
+  font-size: var(--step-2);
+}
+
+.headline .big {
+  font-size: 2.75rem;
+  font-weight: 700;
+  font-stretch: 88%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.headline .big-pct {
+  padding: 0.1rem 0.5rem;
+  border-radius: 3px;
+  background: var(--delivered);
+  color: #fff;
+  font-weight: 650;
+  font-stretch: 90%;
+  font-variant-numeric: tabular-nums;
+}
+
+.headline .sub {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: var(--step-1);
+}
+
 .legend {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
@@ -628,6 +933,39 @@ input {
 
 .legend-total dd {
   font-weight: 750;
+}
+
+.key.zero dd {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.reasons td.share,
+.reasons th.share {
+  width: 9rem;
+}
+
+.meter {
+  display: block;
+  height: 0.5rem;
+  margin-top: 0.45rem;
+  background: var(--queued);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.meter span {
+  display: block;
+  height: 100%;
+  background: var(--failed);
+}
+
+.languages .progress-col {
+  width: 9rem;
+}
+
+.file-rejected {
+  color: #9c3412;
 }
 
 table {
@@ -722,8 +1060,20 @@ tbody th {
 
   .row {
     grid-template-columns: 1fr;
-    grid-template-areas: 'name' 'status' 'langs' 'band' 'figures' 'timing';
+    grid-template-areas: 'name' 'status' 'langs' 'band' 'figures' 'timing' 'attn';
     row-gap: 0.375rem;
+  }
+
+  .who-email {
+    display: none;
+  }
+
+  .search {
+    width: 100%;
+  }
+
+  .headline .big {
+    font-size: 2.25rem;
   }
 
   .figures,
@@ -737,6 +1087,11 @@ tbody th {
 
   .template {
     max-width: none;
+    min-width: 16rem;
+  }
+
+  .reasons .share {
+    display: none;
   }
 
   table {

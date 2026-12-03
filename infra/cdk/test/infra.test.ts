@@ -224,7 +224,8 @@ describe('production', () => {
     expect(of('sftppollerTask')).toContain('sftp-key');
     expect(of('sftppollerTask')).not.toContain('kaleyra-api-key');
     expect(of('callbacksenderTask')).toContain('callback-token');
-    expect(of('campaignapiTask')).not.toMatch(/kaleyra|sftp-key|callback-token/);
+    expect(of('campaignapiTask')).not.toMatch(/kaleyra|sftp-key|callback-token|raw\/\*/);
+    expect(of('campaignapiTask')).toContain('reports/*');
     for (const [, p] of policies) expect(p).not.toContain('"Action":"*"');
   });
 

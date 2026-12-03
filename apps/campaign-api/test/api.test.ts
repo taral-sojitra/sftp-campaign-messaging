@@ -11,7 +11,7 @@ import { type Database, dataKeyStore, ensurePartitions, migrate } from '@scm/db'
 import { pgliteDatabase, seedCampaign } from '@scm/db/testing';
 import { createLogger } from '@scm/observability';
 import type { Redis } from '@scm/runtime';
-import { testAccount } from '@scm/runtime/testing';
+import { MemoryObjectStore, testAccount } from '@scm/runtime/testing';
 import { buildApi } from '../src/server';
 
 const DAY = '2026-12-02';
@@ -21,6 +21,7 @@ let keyring: Keyring;
 const redis = new RedisMock() as unknown as Redis;
 let app: FastifyInstance;
 let hash: string;
+let objects: MemoryObjectStore;
 
 const mine = testAccount('acct-1', 'sms');
 const other = testAccount('acct-2', 'sms');
@@ -43,6 +44,7 @@ beforeEach(async () => {
     'user@client.test': { id: 'acct-1', active: true, badLogins: 0 },
     'other@client.test': { id: 'acct-2', active: true, badLogins: 0 },
   };
+  objects = new MemoryObjectStore();
   const accounts = new Map<string, AccountConfig>([
     [mine.id, mine],
     [other.id, other],
@@ -61,6 +63,7 @@ beforeEach(async () => {
         return u ? ({ email: email.toLowerCase(), passwordHash: hash, ...u } as LoginRecord) : null;
       },
     },
+    objects,
     sessionKey: async () => 'test-session-key',
     maxBadLogins: 5,
     log: createLogger('test', 'test', 'silent'),
@@ -162,7 +165,9 @@ describe('sign-in', () => {
     );
     expect((await get('/v1/campaigns', `scm_session=${tampered}.${sig}`)).statusCode).toBe(401);
     expect(body).toBeTruthy();
-    expect((await get('/v1/me', c)).json().account.id).toBe('acct-1');
+    const me = (await get('/v1/me', c)).json().account;
+    expect(me.id).toBe('acct-1');
+    expect(me.at_close).toBe('STOP');
   });
 
   it('logs out by clearing the cookie', async () => {
@@ -414,5 +419,68 @@ describe('stop, resume and reject', () => {
       a.campaignId,
     ]);
     expect(r.rows[0]!.report_dirty).toBe(true);
+  });
+});
+
+describe('failures and reports', () => {
+  it("lists why messages failed, most common first, for the account's own campaign", async () => {
+    const a = await seed('acct-1', 4, 2);
+    const err = await db.query<{ id: number }>(
+      `INSERT INTO error_catalog (channel, code, description) VALUES (1, 'E413', 'DND number'), (1, 'E401', 'Invalid number') RETURNING id`,
+    );
+    const [dnd, invalid] = err.rows.map((r) => r.id);
+    const m = await db.query<{ chunk_id: number; n: number }>(
+      'SELECT chunk_id, n FROM messages WHERE day = $1 ORDER BY chunk_id, n',
+      [DAY],
+    );
+    const fail = (i: number, e: number) =>
+      db.query('UPDATE messages SET status = 6, err = $3 WHERE day = $4 AND chunk_id = $1 AND n = $2', [
+        m.rows[i]!.chunk_id,
+        m.rows[i]!.n,
+        e,
+        DAY,
+      ]);
+    await fail(0, dnd!);
+    await fail(1, dnd!);
+    await fail(2, invalid!);
+    const c = await cookie();
+    const res = await get(`/v1/campaigns/${a.campaignId}/failures`, c);
+    expect(res.json()).toEqual({
+      items: [
+        { code: 'E413', message: 'DND number', messages: 2 },
+        { code: 'E401', message: 'Invalid number', messages: 1 },
+      ],
+    });
+    expect(
+      (await get(`/v1/campaigns/${a.campaignId}/failures`, await cookie('other@client.test'))).statusCode,
+    ).toBe(404);
+  });
+
+  it('downloads the written report from S3, and says when it is not ready', async () => {
+    const a = await seed('acct-1', 2, 2);
+    const c = await cookie();
+    let res = await get(`/v1/campaigns/${a.campaignId}/report`, c);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('REPORT_NOT_READY');
+
+    await db.query('UPDATE campaigns SET report_written_at = $2 WHERE id = $1', [a.campaignId, new Date()]);
+    const key = (
+      await db.query<{ campaign_key: string }>('SELECT campaign_key FROM campaigns WHERE id = $1', [
+        a.campaignId,
+      ])
+    ).rows[0]!.campaign_key;
+    res = await get(`/v1/campaigns/${a.campaignId}/report`, c);
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('REPORT_MISSING');
+
+    await objects.put(`reports/acct-1/02-12-2026/${key}_Report.csv`, 'Sender Id,Status\nACME,DELIVERED\n');
+    res = await get(`/v1/campaigns/${a.campaignId}/report`, c);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(res.headers['content-disposition']).toBe(`attachment; filename="${key}_Report.csv"`);
+    expect(res.body).toBe('Sender Id,Status\nACME,DELIVERED\n');
+    expect(
+      (await get(`/v1/campaigns/${a.campaignId}/report`, await cookie('other@client.test'))).statusCode,
+    ).toBe(404);
   });
 });

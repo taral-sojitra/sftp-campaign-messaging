@@ -244,8 +244,11 @@ Command Prompt, Git Bash, macOS and Linux terminals.
    `delivered` in all (3 SMS, 2 WhatsApp).
 
 9. **Open the campaign UI** at <http://localhost:8092>, and sign in as `sms@local.test` (or
-   `whatsapp@local.test`) with the password `local-password`. You see the day's campaign, its
-   delivery counts, files and history.
+   `whatsapp@local.test`) with the password `local-password`. You see the day: a one-line
+   summary, the 9 AM to 9 PM ruler, and each campaign with its delivery band and any warning
+   (won't finish by 9 PM, many sends failed, many rows failed checks). Filter or search the
+   list, then open a campaign for its counts per language, why messages failed, its files and
+   its history. Once the report is written, **Download report** gets the CSV.
 
 10. **Write the reports now** instead of waiting for 11:30 PM:
 
@@ -399,6 +402,8 @@ session cookie in the file `jar`):
 curl -c jar -H "content-type: application/json" -d "{\"email\":\"sms@local.test\",\"password\":\"local-password\"}" localhost:8092/v1/auth/login
 curl -b jar "localhost:8092/v1/campaigns?date=02-12-2026"
 curl -b jar localhost:8092/v1/campaigns/1
+curl -b jar localhost:8092/v1/campaigns/1/failures
+curl -b jar -o report.csv localhost:8092/v1/campaigns/1/report
 curl -b jar -X POST -H "content-type: application/json" -d "{}" localhost:8092/v1/campaigns/1/stop
 curl -b jar -X POST -H "content-type: application/json" -d "{\"confirm\":true}" localhost:8092/v1/campaigns/1/reject
 ```

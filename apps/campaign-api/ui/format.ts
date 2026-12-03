@@ -1,4 +1,4 @@
-import type { CampaignStatus, Counts, Language } from './api';
+import type { Campaign, CampaignStatus, Counts, Language } from './api';
 
 const IST = 'Asia/Kolkata';
 const num = new Intl.NumberFormat('en-IN');
@@ -111,3 +111,61 @@ export function splitName(key: string): { short: string; rest: string } {
 
 /** Delivered includes read: a read message was delivered first. */
 export const reached = (c: Counts) => c.delivered + c.read;
+
+/** Messages handed to Kaleyra: everything past "not sent yet", failed included. */
+export const handed = (c: Counts) => c.submitted + c.sent + c.delivered + c.read + c.failed;
+
+/** "just now", "12 s ago", "3 min ago". */
+export function ago(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 5) return 'just now';
+  if (s < 60) return `${s} s ago`;
+  return `${Math.floor(s / 60)} min ago`;
+}
+
+/** The IST day of an instant, as dd-mm-yyyy. */
+export function istDayOf(iso: string): string {
+  const p = new Intl.DateTimeFormat('en-GB', {
+    timeZone: IST,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+    .formatToParts(new Date(iso))
+    .reduce<Record<string, string>>((acc, x) => ({ ...acc, [x.type]: x.value }), {});
+  return `${p.day}-${p.month}-${p.year}`;
+}
+
+export interface Attention {
+  kind: 'late' | 'paused' | 'failing' | 'rejected';
+  text: string;
+}
+
+/**
+ * What a client should look at in a campaign: it won't finish by 9 PM, it's paused, Kaleyra
+ * fails many of its sends, or many rows failed checks. The campaign page explains each.
+ */
+export function attention(c: Pick<Campaign, 'status' | 'projected_finish_at' | 'counts'>): Attention[] {
+  const out: Attention[] = [];
+  const k = c.counts;
+  const running = c.status === 'RUNNING' || c.status === 'PAUSED';
+  if (running && c.projected_finish_at) {
+    // After 9 PM, or past midnight (before 9 AM): either way it won't make today's window.
+    const m = minutesIntoWindow(c.projected_finish_at);
+    if (m > 12 * 60 || m < 0) {
+      out.push({
+        kind: 'late',
+        text: `Won't finish by 9 PM at this rate (about ${clock(c.projected_finish_at)})`,
+      });
+    }
+  }
+  if (c.status === 'PAUSED') out.push({ kind: 'paused', text: 'Paused for your account' });
+  const sent = handed(k);
+  if (sent >= 50 && k.failed / sent > 0.05) {
+    out.push({ kind: 'failing', text: `${pct(k.failed, sent)} of sends failed` });
+  }
+  if (k.total >= 20 && k.total - k.accepted > k.total * 0.1) {
+    out.push({ kind: 'rejected', text: `${pct(k.total - k.accepted, k.total)} of rows failed checks` });
+  }
+  return out;
+}

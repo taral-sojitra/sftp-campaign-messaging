@@ -211,6 +211,7 @@ export class ServicesStack extends Stack {
       },
       'campaign-api': (r) => {
         f.apiSessionKey.grantRead(r);
+        f.bucket.grantRead(r, 'reports/*'); // report downloads in the UI
       },
       'db-migrate': () => {},
       // resume-account, replay-callbacks, report-now

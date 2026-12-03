@@ -51,13 +51,27 @@ export interface CampaignDetail extends Campaign {
 }
 
 export interface Me {
-  account: { id: string; name: string; email: string; channel: 'SMS' | 'WhatsApp'; paused: string | null };
+  account: {
+    id: string;
+    name: string;
+    email: string;
+    channel: 'SMS' | 'WhatsApp';
+    paused: string | null;
+    at_close: 'STOP' | 'FAIL';
+  };
 }
 
 export interface HistoryItem {
   action: 'STOP' | 'RESUME' | 'REJECT';
   by: string;
   at: string;
+}
+
+/** One reason Kaleyra failed messages, with how many. */
+export interface FailureReason {
+  code: string;
+  message: string;
+  messages: number;
 }
 
 export class ApiError extends Error {
@@ -103,6 +117,9 @@ export const api = {
     ),
   campaign: (id: number) => call<CampaignDetail>('GET', `/v1/campaigns/${id}`),
   history: (id: number) => call<{ items: HistoryItem[] }>('GET', `/v1/campaigns/${id}/history`),
+  failures: (id: number) => call<{ items: FailureReason[] }>('GET', `/v1/campaigns/${id}/failures`),
+  /** A plain link: the browser downloads the CSV with the session cookie. */
+  reportUrl: (id: number) => `/v1/campaigns/${id}/report`,
   stop: (id: number) => call<{ status: CampaignStatus }>('POST', `/v1/campaigns/${id}/stop`),
   resume: (id: number) => call<{ status: CampaignStatus }>('POST', `/v1/campaigns/${id}/resume`),
   reject: (id: number) =>

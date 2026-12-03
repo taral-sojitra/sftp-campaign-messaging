@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import type { Readable } from 'node:stream';
 import { extname, join } from 'node:path';
 import bcrypt from 'bcryptjs';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
@@ -8,7 +9,7 @@ import type { AccountConfig, LoginRecord } from '@scm/config';
 import { folderDateOfDay, istDay } from '@scm/core';
 import type { Database } from '@scm/db';
 import type { Logger } from '@scm/observability';
-import type { Redis } from '@scm/runtime';
+import type { ObjectStore, Redis } from '@scm/runtime';
 import { Campaigns, parseApiDate } from './campaigns';
 import { ApiError, notFound } from './errors';
 import { SESSION_COOKIE, readCookie, sessionCookie, signSession, verifySession } from './session';
@@ -20,6 +21,8 @@ export interface ApiDeps {
     get(id: string): Promise<AccountConfig>;
     findLogin(email: string): Promise<LoginRecord | null>;
   };
+  /** Reports in S3 (reports/<account>/<dd-mm-yyyy>/<key>_Report.csv). */
+  objects: Pick<ObjectStore, 'getStream'>;
   /** HMAC key for session cookies, from Secrets Manager. */
   sessionKey: () => Promise<string>;
   /** A user with this many failed portal logins can't sign in. */
@@ -192,6 +195,27 @@ export function buildApi(d: ApiDeps): FastifyInstance {
     return campaigns.history(account.id, campaignId(req));
   });
 
+  app.get('/v1/campaigns/:id/failures', async (req) => {
+    const { account } = await auth(req);
+    return campaigns.failures(account.id, campaignId(req));
+  });
+
+  app.get('/v1/campaigns/:id/report', async (req, reply) => {
+    const { account } = await auth(req);
+    const { key, fileName } = await campaigns.report(account.id, campaignId(req));
+    let body: Readable;
+    try {
+      body = await d.objects.getStream(key);
+    } catch {
+      throw new ApiError(404, 'REPORT_MISSING', 'The report file is missing. Ask support to rebuild it.');
+    }
+    const safe = fileName.replace(/[^\w.-]/g, '_');
+    return reply
+      .header('Content-Type', 'text/csv; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename="${safe}"`)
+      .send(body);
+  });
+
   app.post('/v1/campaigns/:id/stop', async (req) => {
     const { account, session } = await auth(req);
     const r = await campaigns.stop(account.id, campaignId(req), session.email);
@@ -249,7 +273,17 @@ function hostOf(origin: string): string | null {
 }
 
 function me(acct: AccountConfig, email: string, paused: string | null) {
-  return { account: { id: acct.id, name: acct.name, email, channel: acct.channel, paused } };
+  return {
+    account: {
+      id: acct.id,
+      name: acct.name,
+      email,
+      channel: acct.channel,
+      paused,
+      // What happens to messages still unsent when the window closes at 9 PM.
+      at_close: acct.v2.window_close_action,
+    },
+  };
 }
 
 const TYPES: Record<string, string> = {
