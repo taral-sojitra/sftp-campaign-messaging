@@ -145,6 +145,32 @@ if (win) {
     : ok('no local PostgreSQL, MongoDB or Redis binaries');
 }
 
+// Windows (Hyper-V, WSL, Docker) reserves blocks of ports, mostly from 49152 up; Docker can't
+// publish a port inside one: "An attempt was made to access a socket in a way forbidden by its
+// access permissions".
+console.log('\nPorts the stack publishes');
+const stackPorts = [
+  ...new Set([
+    ...[...composeText.matchAll(/ports: \["(\d+):\d+"\]/g)].map((m) => Number(m[1])),
+    8090, // DLR Receiver (DLR_PORT)
+    8092, // Campaign API (API_PORT)
+  ]),
+].sort((a, b) => a - b);
+if (win) {
+  const excluded = [
+    ...(run('netsh interface ipv4 show excludedportrange protocol=tcp') ?? '').matchAll(
+      /^\s*(\d+)\s+(\d+)/gm,
+    ),
+  ].map((m) => [Number(m[1]), Number(m[2])] as const);
+  const blocked = stackPorts.filter((p) => excluded.some(([a, b]) => p >= a && p <= b));
+  if (blocked.length) {
+    bad(
+      `Windows reserves port(s) ${blocked.join(', ')}, so Docker can't publish them`,
+      'in an administrator terminal run: net stop winnat && net start winnat   (then pnpm local:up); if they stay reserved, change the left-hand port in infra/local/docker-compose.yml and the matching URL in .env.local',
+    );
+  } else ok(`none of ${stackPorts.join(', ')} is reserved by Windows`);
+} else info(`${stackPorts.join(', ')}`);
+
 console.log('\n.env.local');
 const envPath = join(root, '.env.local');
 if (!existsSync(envPath)) {
